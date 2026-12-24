@@ -6,8 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.widget.ImageView
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /** Small async loader for news thumbnails (no third-party image libraries). */
@@ -15,6 +17,10 @@ object RemoteImages {
     private val memory = LruCache<String, Bitmap>(32)
     private val executor = Executors.newFixedThreadPool(2)
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Folder for saved images, so they still show when there is no internet. */
+    @Volatile
+    var cacheDir: File? = null
 
     fun load(url: String, target: ImageView, onMissing: (() -> Unit)? = null) {
         val u = url.trim()
@@ -37,7 +43,28 @@ object RemoteImages {
         }
     }
 
+    private fun cacheFile(url: String): File? {
+        val dir = cacheDir ?: return null
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(dir, key)
+    }
+
+    private fun decode(bytes: ByteArray): Bitmap? {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
     private fun fetch(url: String): Bitmap? {
+        // Saved copy from an earlier online load.
+        runCatching {
+            val file = cacheFile(url)
+            if (file != null && file.exists()) {
+                val bytes = file.readBytes()
+                decode(bytes)?.let { return it }
+            }
+        }
         repeat(3) { attempt ->
             var conn: HttpURLConnection? = null
             try {
@@ -50,8 +77,15 @@ object RemoteImages {
                 val code = conn.responseCode
                 if (code in 200..299) {
                     val bytes = conn.inputStream.use { it.readBytes() }
-                    val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    val bitmap = decode(bytes)
+                    if (bitmap != null) {
+                        runCatching {
+                            val file = cacheFile(url) ?: return@runCatching
+                            if (!file.parentFile.exists()) file.parentFile.mkdirs()
+                            file.writeBytes(bytes)
+                        }
+                    }
+                    return bitmap
                 }
                 if (code in 400..499) return null
             } catch (_: Exception) {

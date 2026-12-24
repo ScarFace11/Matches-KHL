@@ -2,8 +2,10 @@ package com.example.hokkeynapominanie
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 data class Team(
     val id: Int,
@@ -139,6 +141,10 @@ object KhlApi {
     private const val USER_AGENT = "HokkeyNapominanie/1.0 (Android)"
     private const val PLAYERS_PAGE_SIZE = 16
     private val playersCache = mutableMapOf<Int, List<PlayerStat>>()
+
+    /** Folder for saved API responses; shown when the network is unavailable. */
+    @Volatile
+    var cacheDir: File? = null
 
     fun fetchTeams(): List<Team> {
         val arr = JSONArray(get(BASE + "teams_v2.json"))
@@ -595,15 +601,40 @@ object KhlApi {
         var lastError: Exception? = null
         repeat(3) { attempt ->
             try {
-                return getOnce(url)
+                val text = getOnce(url)
+                saveToCache(url, text)
+                return text
             } catch (e: Exception) {
                 lastError = e
                 // VPN tunnels can drop a handshake/connection; retry the request.
                 if (attempt < 2) runCatching { Thread.sleep(500L * (attempt + 1)) }
             }
         }
+        // No internet: return the last saved answer if there is one.
+        readFromCache(url)?.let { return it }
         throw lastError ?: IllegalStateException("Request failed")
     }
+
+    private fun cacheFile(url: String): File? {
+        val dir = cacheDir ?: return null
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(dir, key + ".json")
+    }
+
+    private fun saveToCache(url: String, text: String) {
+        runCatching {
+            val file = cacheFile(url) ?: return
+            if (!file.parentFile.exists()) file.parentFile.mkdirs()
+            file.writeText(text, Charsets.UTF_8)
+        }
+    }
+
+    private fun readFromCache(url: String): String? = runCatching {
+        val file = cacheFile(url) ?: return null
+        if (file.exists()) file.readText(Charsets.UTF_8) else null
+    }.getOrNull()
 
     private fun getOnce(url: String): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
