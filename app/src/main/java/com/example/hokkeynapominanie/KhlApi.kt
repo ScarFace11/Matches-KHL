@@ -78,6 +78,18 @@ data class StatRow(val label: String, val a: String, val b: String)
 
 data class VideoLink(val title: String, val m3u8: String, val iframe: String)
 
+data class TeamInfo(
+    val id: Int,
+    val name: String,
+    val location: String,
+    val image: String,
+    val arenaName: String,
+    val arenaCity: String,
+    val coachName: String,
+    val founded: Int,
+    val stats: List<StatRow>
+)
+
 data class PlayerStat(
     val id: Long,
     val name: String,
@@ -92,7 +104,13 @@ data class PlayerStat(
     val losses: Int,
     val goalsAgainst: Int,
     val saves: Int,
-    val shutouts: Int
+    val shutouts: Int,
+    val image: String = "",
+    val country: String = "",
+    val role: String = "",
+    val age: Int = 0,
+    val height: Int = 0,
+    val weight: Int = 0
 ) {
     val isGoalie: Boolean get() = roleKey == "goaltender"
     val savePercent: Int?
@@ -180,6 +198,46 @@ object KhlApi {
         return result.sortedByDescending { it.startAt }
     }
 
+    fun fetchTeamInfo(teamId: Int): TeamInfo {
+        val root = JSONObject(get(BASE + "team_v2.json?id=" + teamId))
+        val t = root.optJSONObject("team") ?: throw IllegalStateException("Team not found")
+        val arena = t.optJSONObject("arena")
+        val coach = t.optJSONObject("head_coach")
+        val stats = mutableListOf<StatRow>()
+        val labels = listOf(
+            "gp" to "Игры",
+            "w" to "Победы",
+            "l" to "Поражения",
+            "pts" to "Очки",
+            "gf" to "Забитые шайбы",
+            "ga" to "Пропущенные шайбы",
+            "pim" to "Штрафное время, мин"
+        )
+        val arr = t.optJSONArray("stats") ?: JSONArray()
+        val values = mutableMapOf<String, Int>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            val value = o.optString("val").trim().toIntOrNull()
+                ?: runCatching { Math.round(o.optDouble("val", 0.0)).toInt() }.getOrDefault(0)
+            if (id.isNotBlank()) values[id] = value
+        }
+        labels.forEach { (key, title) ->
+            values[key]?.let { stats.add(StatRow(title, it.toString(), "")) }
+        }
+        return TeamInfo(
+            id = t.optInt("id", teamId),
+            name = str(t, "name"),
+            location = str(t, "location"),
+            image = str(t, "image"),
+            arenaName = str(arena, "name"),
+            arenaCity = str(arena, "city"),
+            coachName = str(coach, "name"),
+            founded = runCatching { t.optString("foundation_year").trim().toIntOrNull() }.getOrNull() ?: 0,
+            stats = stats
+        )
+    }
+
     /** Roster with season stats (goals, assists, points for players; saves, goals against for goalies). */
     fun fetchTeamPlayers(teamId: Int, useCache: Boolean = false): List<PlayerStat> {
         if (useCache) playersCache[teamId]?.let { return it }
@@ -223,7 +281,13 @@ object KhlApi {
                     losses = n("l"),
                     goalsAgainst = n("ga"),
                     saves = n("sv"),
-                    shutouts = n("so")
+                    shutouts = n("so"),
+                    image = str(p, "image"),
+                    country = str(p, "country"),
+                    role = str(p, "role"),
+                    age = p.optInt("age", 0),
+                    height = p.optInt("height", 0),
+                    weight = p.optInt("weight", 0)
                 )
             }
             if (arr.length() < PLAYERS_PAGE_SIZE) break

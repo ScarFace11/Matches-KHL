@@ -1014,6 +1014,10 @@ class MainActivity : Activity() {
                     Ui.label(this, getString(R.string.table_legend), 11, color = Palette.TEXT_SECONDARY)
                         .apply { marginTop(10, this@MainActivity); gravity = Gravity.CENTER }
                 )
+                content.addView(
+                    Ui.label(this, getString(R.string.team_tap_hint), 11, color = Palette.TEXT_SECONDARY)
+                        .apply { marginTop(4, this@MainActivity); gravity = Gravity.CENTER }
+                )
             }
         }
     }
@@ -1041,6 +1045,12 @@ class MainActivity : Activity() {
             setPadding(h, v, h, v)
             if (highlighted) {
                 background = Ui.rounded(this@MainActivity, Palette.YELLOW_SOFT, 12)
+            }
+            if (!isHeader) {
+                isClickable = true
+                setOnClickListener {
+                    row?.let { r -> TeamActivity.start(this@MainActivity, r.id, r.name) }
+                }
             }
         }
         val numColor = if (isHeader) Palette.TEXT_SECONDARY else Palette.TEXT

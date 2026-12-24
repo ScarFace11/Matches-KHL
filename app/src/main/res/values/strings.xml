@@ -97,6 +97,20 @@
     <string name="widget_next">Следующий матч</string>
     <string name="widget_live_short">Идёт</string>
 
+    <string name="team_title">Команда</string>
+    <string name="team_loading">Загружаем команду…</string>
+    <string name="error_team">Не удалось загрузить команду. Проверьте интернет.</string>
+    <string name="team_arena">Арена</string>
+    <string name="team_coach">Главный тренер</string>
+    <string name="team_founded">Основан в %1$d году</string>
+    <string name="team_stats">Статистика команды</string>
+    <string name="team_squad">Состав команды</string>
+    <string name="team_goalkeepers">Вратари</string>
+    <string name="team_defenders">Защитники</string>
+    <string name="team_forwards">Нападающие</string>
+    <string name="team_no_players">Состав пока недоступен.</string>
+    <string name="team_tap_hint">Нажмите на команду в таблице, чтобы открыть её состав</string>
+
     <string name="detail_top_scorers">Лучшие бомбардиры</string>
     <string name="detail_goalkeepers">Вратари</string>
     <string name="remind_day_time">В день матча</string>
