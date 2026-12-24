@@ -44,7 +44,8 @@ object RemoteImages {
                 conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10000
                     readTimeout = 10000
-                    setRequestProperty("User-Agent", "HokkeyNapominanie/1.0 (Android)")
+                    // KHL image hosts return 403 for app and full browser user agents; this short one works.
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
                 }
                 val code = conn.responseCode
                 if (code in 200..299) {

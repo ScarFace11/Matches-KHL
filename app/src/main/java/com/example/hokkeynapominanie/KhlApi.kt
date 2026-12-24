@@ -198,6 +198,13 @@ object KhlApi {
         return result.sortedByDescending { it.startAt }
     }
 
+    /** Old KHL photo links redirect to img.khl.ru and return 403; use the direct address. */
+    private fun playerImageUrl(raw: String): String {
+        val m = Regex("khl\\.ru/img/teamplayers_db/(\\d+)/(\\d+)\\.(?:jpg|jpeg|png)").find(raw)
+            ?: return raw
+        return "https://img.khl.ru/teamplayers/${m.groupValues[1]}/${m.groupValues[2]}/320.jpg"
+    }
+
     fun fetchTeamInfo(teamId: Int): TeamInfo {
         val root = JSONObject(get(BASE + "team_v2.json?id=" + teamId))
         val t = root.optJSONObject("team") ?: throw IllegalStateException("Team not found")
@@ -282,7 +289,7 @@ object KhlApi {
                     goalsAgainst = n("ga"),
                     saves = n("sv"),
                     shutouts = n("so"),
-                    image = str(p, "image"),
+                    image = playerImageUrl(str(p, "image")),
                     country = str(p, "country"),
                     role = str(p, "role"),
                     age = p.optInt("age", 0),
