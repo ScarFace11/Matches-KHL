@@ -74,9 +74,16 @@ class MatchDetailActivity : Activity() {
         }
         executor.execute {
             val result = runCatching { KhlApi.fetchMatchDetail(eventId) }
+            val players = result.getOrNull()?.match?.let { m ->
+                val a = runCatching { KhlApi.fetchTeamPlayers(m.teamA.id, useCache = true) }
+                    .getOrDefault(emptyList())
+                val b = runCatching { KhlApi.fetchTeamPlayers(m.teamB.id, useCache = true) }
+                    .getOrDefault(emptyList())
+                mapOf(m.teamA.id to a, m.teamB.id to b)
+            } ?: emptyMap()
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
-                result.onSuccess { render(it) }.onFailure { renderError() }
+                result.onSuccess { render(it, players) }.onFailure { renderError() }
             }
         }
     }
@@ -161,7 +168,7 @@ class MatchDetailActivity : Activity() {
         content.addView(card.apply { marginTop(18, this@MatchDetailActivity) })
     }
 
-    private fun render(detail: MatchDetail) {
+    private fun render(detail: MatchDetail, players: Map<Int, List<PlayerStat>> = emptyMap()) {
         renderHeader(detail)
         val match = detail.match
 
@@ -385,6 +392,9 @@ class MatchDetailActivity : Activity() {
             content.addView(statsCard.apply { marginTop(10, this@MatchDetailActivity) })
         }
 
+        // Best scorers and goalies of both teams
+        renderPlayerStats(match, players)
+
         // Video
         val hasVideo = detail.fullVideo != null || detail.highlight != null || detail.condensed != null
         if (hasVideo) {
@@ -434,6 +444,113 @@ class MatchDetailActivity : Activity() {
             open.background = Ui.rounded(this, Palette.SURFACE, 12, Palette.BORDER)
             content.addView(open.apply { marginTop(14, this@MatchDetailActivity) })
         }
+    }
+
+    private fun renderPlayerStats(match: Match, players: Map<Int, List<PlayerStat>>) {
+        val all = (players[match.teamA.id].orEmpty().map { it to match.teamA.name }) +
+            (players[match.teamB.id].orEmpty().map { it to match.teamB.name })
+        if (all.isEmpty()) return
+
+        val scorers = all
+            .filter { !it.first.isGoalie }
+            .sortedWith(compareByDescending<Pair<PlayerStat, String>> { it.first.points }
+                .thenByDescending { it.first.goals })
+            .take(5)
+        if (scorers.isNotEmpty()) {
+            content.addView(sectionTitle(getString(R.string.detail_top_scorers)))
+            val card = card()
+            scorers.forEachIndexed { index, (p, teamName) ->
+                if (index > 0) card.addView(divider())
+                val row = Ui.horizontal(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    if (index > 0) marginTop(10, this@MatchDetailActivity)
+                }
+                val info = Ui.vertical(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    (layoutParams as LinearLayout.LayoutParams).rightMargin = Ui.dp(this@MatchDetailActivity, 8)
+                }
+                val num = if (p.number > 0) "#${p.number} " else ""
+                info.addView(
+                    Ui.label(this, num + p.name, 14, bold = true).apply {
+                        maxLines = 2
+                    }
+                )
+                info.addView(
+                    Ui.label(this, teamName, 11, color = Palette.TEXT_SECONDARY)
+                        .apply { marginTop(2, this@MatchDetailActivity) }
+                )
+                row.addView(info)
+                val right = Ui.vertical(this).apply { gravity = Gravity.END }
+                right.addView(
+                    Ui.label(this, "${p.points} очк.", 14, bold = true).apply { gravity = Gravity.END }
+                )
+                right.addView(
+                    Ui.label(this, "${p.goals}+${p.assists} · ${p.games} игр", 11, color = Palette.TEXT_SECONDARY)
+                        .apply { gravity = Gravity.END; marginTop(2, this@MatchDetailActivity) }
+                )
+                row.addView(right)
+                card.addView(row)
+            }
+            content.addView(card.apply { marginTop(10, this@MatchDetailActivity) })
+        }
+
+        val goalies = all
+            .filter { it.first.isGoalie }
+            .sortedWith(compareByDescending<Pair<PlayerStat, String>> { it.first.games }
+                .thenByDescending { it.first.saves })
+        if (goalies.isNotEmpty()) {
+            content.addView(sectionTitle(getString(R.string.detail_goalkeepers)))
+            val card = card()
+            goalies.forEachIndexed { index, (p, teamName) ->
+                if (index > 0) card.addView(divider())
+                val row = Ui.horizontal(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    if (index > 0) marginTop(10, this@MatchDetailActivity)
+                }
+                val info = Ui.vertical(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    (layoutParams as LinearLayout.LayoutParams).rightMargin = Ui.dp(this@MatchDetailActivity, 8)
+                }
+                val num = if (p.number > 0) "#${p.number} " else ""
+                info.addView(Ui.label(this, num + p.name, 14, bold = true).apply { maxLines = 2 })
+                info.addView(
+                    Ui.label(this, teamName, 11, color = Palette.TEXT_SECONDARY)
+                        .apply { marginTop(2, this@MatchDetailActivity) }
+                )
+                row.addView(info)
+                val right = Ui.vertical(this).apply { gravity = Gravity.END }
+                val pct = p.savePercent
+                right.addView(
+                    Ui.label(
+                        this,
+                        if (pct != null) "$pct% отражено" else "${p.games} игр",
+                        14,
+                        bold = true
+                    ).apply { gravity = Gravity.END }
+                )
+                if (pct != null) {
+                    right.addView(
+                        Ui.label(
+                            this,
+                            "${p.games} игр · ${p.wins} побед · ${p.shutouts} на ноль",
+                            11,
+                            color = Palette.TEXT_SECONDARY
+                        ).apply { gravity = Gravity.END; marginTop(2, this@MatchDetailActivity) }
+                    )
+                }
+                row.addView(right)
+                card.addView(row)
+            }
+            content.addView(card.apply { marginTop(10, this@MatchDetailActivity) })
+        }
+    }
+
+    private fun divider(): View = View(this).apply {
+        setBackgroundColor(Palette.DIVIDER)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            Ui.dp(this@MatchDetailActivity, 1)
+        ).apply { topMargin = Ui.dp(this@MatchDetailActivity, 10) }
     }
 
     private fun sectionTitle(text: String): LinearLayout {

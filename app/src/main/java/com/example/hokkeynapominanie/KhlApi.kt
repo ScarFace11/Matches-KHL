@@ -78,6 +78,30 @@ data class StatRow(val label: String, val a: String, val b: String)
 
 data class VideoLink(val title: String, val m3u8: String, val iframe: String)
 
+data class PlayerStat(
+    val id: Long,
+    val name: String,
+    val number: Int,
+    val roleKey: String,
+    val games: Int,
+    val goals: Int,
+    val assists: Int,
+    val points: Int,
+    val plusMinus: Int,
+    val wins: Int,
+    val losses: Int,
+    val goalsAgainst: Int,
+    val saves: Int,
+    val shutouts: Int
+) {
+    val isGoalie: Boolean get() = roleKey == "goaltender"
+    val savePercent: Int?
+        get() {
+            val shots = saves + goalsAgainst
+            return if (shots > 0) Math.round(saves * 100.0 / shots).toInt() else null
+        }
+}
+
 data class MatchDetail(
     val match: Match,
     val arenaName: String,
@@ -95,6 +119,8 @@ data class MatchDetail(
 object KhlApi {
     private const val BASE = "https://khl.api.webcaster.pro/api/khl_mobile/"
     private const val USER_AGENT = "HokkeyNapominanie/1.0 (Android)"
+    private const val PLAYERS_PAGE_SIZE = 16
+    private val playersCache = mutableMapOf<Int, List<PlayerStat>>()
 
     fun fetchTeams(): List<Team> {
         val arr = JSONArray(get(BASE + "teams_v2.json"))
@@ -152,6 +178,60 @@ object KhlApi {
             if (match.state == "finished") result.add(match)
         }
         return result.sortedByDescending { it.startAt }
+    }
+
+    /** Roster with season stats (goals, assists, points for players; saves, goals against for goalies). */
+    fun fetchTeamPlayers(teamId: Int, useCache: Boolean = false): List<PlayerStat> {
+        if (useCache) playersCache[teamId]?.let { return it }
+        val result = mutableMapOf<Long, PlayerStat>()
+        var page = 1
+        while (page <= 6) {
+            val url = BASE + "players_v2.json?q%5Bteam_id_eq%5D=" + teamId + "&page=" + page
+            val arr = try {
+                JSONArray(get(url))
+            } catch (_: Exception) {
+                break
+            }
+            if (arr.length() == 0) break
+            for (i in 0 until arr.length()) {
+                val p = arr.optJSONObject(i)?.optJSONObject("player") ?: continue
+                val id = p.optLong("id", 0L)
+                val name = p.optString("name").trim()
+                if (id == 0L || name.isBlank()) continue
+                val stats = mutableMapOf<String, Double>()
+                val statArr = p.optJSONArray("stats")
+                if (statArr != null) {
+                    for (j in 0 until statArr.length()) {
+                        val s = statArr.optJSONObject(j) ?: continue
+                        val key = s.optString("id")
+                        val value = s.optDouble("val", 0.0)
+                        if (key.isNotBlank()) stats[key] = value
+                    }
+                }
+                fun n(key: String): Int = stats[key]?.let { Math.round(it).toInt() } ?: 0
+                result[id] = PlayerStat(
+                    id = id,
+                    name = name,
+                    number = p.optInt("shirt_number", 0),
+                    roleKey = p.optString("role_key"),
+                    games = n("gp"),
+                    goals = n("g"),
+                    assists = n("a"),
+                    points = n("pts"),
+                    plusMinus = n("pm"),
+                    wins = n("w"),
+                    losses = n("l"),
+                    goalsAgainst = n("ga"),
+                    saves = n("sv"),
+                    shutouts = n("so")
+                )
+            }
+            if (arr.length() < PLAYERS_PAGE_SIZE) break
+            page++
+        }
+        val list = result.values.toList()
+        if (list.isNotEmpty()) playersCache[teamId] = list
+        return list
     }
 
     fun fetchCurrentStage(): StageInfo {

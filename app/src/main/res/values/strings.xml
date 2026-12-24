@@ -8,7 +8,7 @@
     <string name="your_team">ВАША КОМАНДА</string>
     <string name="change_team">Сменить</string>
     <string name="reminders_title">Напоминания</string>
-    <string name="reminders_subtitle">В день матча в 09:00 и за 1 час до начала</string>
+    <string name="reminders_subtitle">Напоминания о матчах выбранной команды</string>
     <string name="section_matches">Ближайшие матчи</string>
     <string name="loading_teams">Загружаем команды…</string>
     <string name="loading_matches">Загружаем матчи…</string>
@@ -27,7 +27,7 @@
     <string name="notif_channel_description">Напоминания о матчах выбранной команды КХЛ</string>
     <string name="notif_today_title">Матч сегодня</string>
     <string name="notif_today_text">%1$s — %2$s, начало в %3$s</string>
-    <string name="notif_hour_title">Матч через час</string>
+    <string name="notif_hour_title">Скоро матч</string>
     <string name="notif_hour_text">%1$s — %2$s, начало в %3$s</string>
     <string name="toast_no_team">Сначала выберите команду</string>
     <string name="widget_description">Ближайший матч и счёт выбранной команды КХЛ</string>
@@ -96,6 +96,24 @@
     <string name="widget_prev">Предыдущий матч</string>
     <string name="widget_next">Следующий матч</string>
     <string name="widget_live_short">Идёт</string>
+
+    <string name="detail_top_scorers">Лучшие бомбардиры</string>
+    <string name="detail_goalkeepers">Вратари</string>
+    <string name="remind_day_time">В день матча</string>
+    <string name="remind_before_title">Напомнить до начала</string>
+    <string name="remind_15_min">За 15 минут</string>
+    <string name="remind_30_min">За 30 минут</string>
+    <string name="remind_1_hour">За 1 час</string>
+    <string name="remind_2_hours">За 2 часа</string>
+    <string name="remind_3_hours">За 3 часа</string>
+    <string name="goal_notifications_title">Уведомления о голах</string>
+    <string name="notif_goal_channel_name">Голы</string>
+    <string name="notif_goal_channel_description">Уведомления о голах в матчах вашей команды</string>
+    <string name="notif_goal_title">Гол!</string>
+    <string name="notif_goal_text">%1$s забивает! %2$s %3$s %4$s</string>
+    <string name="table_widget_description">Турнирная таблица КХЛ</string>
+    <string name="table_widget_title">Таблица КХЛ</string>
+    <string name="table_widget_empty">Откройте приложение, чтобы загрузить таблицу</string>
 
     <string name="update_available">Доступно обновление %1$s</string>
     <string name="update_download">Скачать</string>

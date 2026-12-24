@@ -14,6 +14,9 @@ object MatchStore {
     private const val KEY_STAGE = "stage_json"
     private const val KEY_STANDINGS = "standings_json"
     private const val KEY_NEWS = "news_json"
+    private const val KEY_REMIND_DAY_MIN = "remind_day_min"
+    private const val KEY_REMIND_BEFORE_MIN = "remind_before_min"
+    private const val KEY_GOAL_NOTIF = "goal_notif_enabled"
     private const val KEY_WIDGET_INDEX = "widget_index"
     private const val KEY_WIDGET_MATCH_ID = "widget_match_id"
 
@@ -251,6 +254,29 @@ object MatchStore {
 
     fun setRemindersEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+
+    /** Minutes after midnight for the day-of-match reminder (default 09:00 = 540). */
+    fun reminderDayMinutes(context: Context): Int =
+        prefs(context).getInt(KEY_REMIND_DAY_MIN, 9 * 60)
+
+    fun setReminderDayMinutes(context: Context, minutes: Int) {
+        prefs(context).edit().putInt(KEY_REMIND_DAY_MIN, minutes).apply()
+    }
+
+    /** Minutes before the start for the second reminder (default 60). */
+    fun reminderBeforeMinutes(context: Context): Int =
+        prefs(context).getInt(KEY_REMIND_BEFORE_MIN, 60)
+
+    fun setReminderBeforeMinutes(context: Context, minutes: Int) {
+        prefs(context).edit().putInt(KEY_REMIND_BEFORE_MIN, minutes).apply()
+    }
+
+    fun goalNotificationsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_GOAL_NOTIF, true)
+
+    fun setGoalNotificationsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_GOAL_NOTIF, enabled).apply()
     }
 
     fun loadScheduledCodes(context: Context): List<Int> {

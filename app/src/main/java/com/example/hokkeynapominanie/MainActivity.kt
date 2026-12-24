@@ -2,6 +2,8 @@ package com.example.hokkeynapominanie
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -572,6 +574,110 @@ class MainActivity : Activity() {
             }
         )
         content.addView(remindersCard.apply { marginTop(10, this@MainActivity) })
+
+        // Reminder and goal notification settings
+        val settingsCard = Ui.vertical(this).apply {
+            background = Ui.cardBackground(this@MainActivity)
+            elevation = Ui.dp(this@MainActivity, 1).toFloat()
+            val h = Ui.dp(this@MainActivity, 14)
+            val v = Ui.dp(this@MainActivity, 4)
+            setPadding(h, v, h, v)
+        }
+        fun settingRow(title: String, valueText: String, trailing: View? = null, onClick: (() -> Unit)? = null): LinearLayout {
+            val row = Ui.horizontal(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                val v = Ui.dp(this@MainActivity, 10)
+                setPadding(0, v, 0, v)
+                if (onClick != null) {
+                    isClickable = true
+                    setOnClickListener { onClick() }
+                }
+            }
+            row.addView(
+                Ui.label(this, title, 15).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+            )
+            if (trailing != null) {
+                row.addView(trailing)
+            } else {
+                row.addView(
+                    Ui.label(this, valueText, 14, bold = true, color = Palette.TEXT_SECONDARY)
+                )
+            }
+            return row
+        }
+        fun settingDivider(): View = View(this).apply {
+            setBackgroundColor(Palette.DIVIDER)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                Ui.dp(this@MainActivity, 1)
+            )
+        }
+        val dayMinutes = MatchStore.reminderDayMinutes(this)
+        val dayText = String.format(Locale.US, "%02d:%02d", dayMinutes / 60, dayMinutes % 60)
+        settingsCard.addView(
+            settingRow(getString(R.string.remind_day_time), dayText) {
+                TimePickerDialog(
+                    this@MainActivity,
+                    { _, hour, minute ->
+                        MatchStore.setReminderDayMinutes(this@MainActivity, hour * 60 + minute)
+                        ReminderScheduler.reschedule(this@MainActivity, matches)
+                        render()
+                    },
+                    dayMinutes / 60,
+                    dayMinutes % 60,
+                    true
+                ).show()
+            }
+        )
+        settingsCard.addView(settingDivider())
+        val beforeOptions = listOf(15, 30, 60, 120, 180)
+        fun beforeLabel(minutes: Int): String = when (minutes) {
+            15 -> getString(R.string.remind_15_min)
+            30 -> getString(R.string.remind_30_min)
+            60 -> getString(R.string.remind_1_hour)
+            120 -> getString(R.string.remind_2_hours)
+            180 -> getString(R.string.remind_3_hours)
+            else -> "$minutes мин"
+        }
+        val beforeMinutes = MatchStore.reminderBeforeMinutes(this)
+        settingsCard.addView(
+            settingRow(getString(R.string.remind_before_title), beforeLabel(beforeMinutes)) {
+                val labels = beforeOptions.map { beforeLabel(it) }.toTypedArray()
+                val checked = beforeOptions.indexOf(beforeMinutes)
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(R.string.remind_before_title)
+                    .setSingleChoiceItems(labels, checked) { dialog, which ->
+                        MatchStore.setReminderBeforeMinutes(this@MainActivity, beforeOptions[which])
+                        ReminderScheduler.reschedule(this@MainActivity, matches)
+                        dialog.dismiss()
+                        render()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+        )
+        settingsCard.addView(settingDivider())
+        settingsCard.addView(
+            settingRow(
+                getString(R.string.goal_notifications_title),
+                "",
+                Switch(this).apply {
+                    isChecked = MatchStore.goalNotificationsEnabled(this@MainActivity)
+                    setOnCheckedChangeListener { _, isChecked ->
+                        MatchStore.setGoalNotificationsEnabled(this@MainActivity, isChecked)
+                        if (isChecked) {
+                            requestNotificationPermissionIfNeeded()
+                            GoalNotifier.sync(this@MainActivity, matches)
+                        } else {
+                            GoalNotifier.cancel(this@MainActivity)
+                        }
+                    }
+                }
+            )
+        )
+        content.addView(settingsCard.apply { marginTop(10, this@MainActivity) })
 
         // Upcoming matches section
         val sectionRow = Ui.horizontal(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -1427,6 +1533,7 @@ class MainActivity : Activity() {
                     MatchStore.saveStage(this, freshStage)
                     standings = rows
                     MatchStore.saveStandings(this, rows)
+                    TableWidgetProvider.updateAll(this)
                     standingsLoaded = true
                     standingsError = null
                 }.onFailure {
