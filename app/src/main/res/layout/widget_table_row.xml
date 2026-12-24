@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tw_item_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <TextView
+        android:id="@+id/tw_row_rank"
+        android:layout_width="16dp"
+        android:layout_height="wrap_content"
+        android:text="1"
+        android:textColor="#8A8F98"
+        android:textSize="10sp" />
+
+    <FrameLayout
+        android:layout_width="18dp"
+        android:layout_height="18dp">
+
+        <TextView
+            android:id="@+id/tw_row_letter"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:background="@drawable/widget_round_gray"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="Л"
+            android:textColor="#1A1A1A"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/tw_row_logo"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:src="@android:color/transparent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tw_row_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Локомотив"
+        android:textColor="#1A1A1A"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/tw_row_wins"
+        android:layout_width="20dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="20"
+        android:textColor="#1A1A1A"
+        android:textSize="10sp" />
+
+    <TextView
+        android:id="@+id/tw_row_losses"
+        android:layout_width="20dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="15"
+        android:textColor="#1A1A1A"
+        android:textSize="10sp" />
+
+    <TextView
+        android:id="@+id/tw_row_pts"
+        android:layout_width="26dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="56"
+        android:textColor="#1A1A1A"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+</LinearLayout>

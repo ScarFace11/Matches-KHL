@@ -128,6 +128,10 @@
     <string name="table_widget_description">Турнирная таблица КХЛ</string>
     <string name="table_widget_title">Таблица КХЛ</string>
     <string name="table_widget_empty">Откройте приложение, чтобы загрузить таблицу</string>
+    <string name="table_widget_team">Команда</string>
+    <string name="table_widget_wins">В</string>
+    <string name="table_widget_losses">П</string>
+    <string name="table_widget_pts">О</string>
 
     <string name="update_available">Доступно обновление %1$s</string>
     <string name="update_download">Скачать</string>

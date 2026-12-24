@@ -7,10 +7,12 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.RemoteViewsService
 
-/** Widget with the top rows of the KHL standings table. */
+/** Scrollable standings widget: all teams, logos, wins, losses, points. */
 class TableWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(
@@ -18,61 +20,38 @@ class TableWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        appWidgetIds.forEach { appWidgetManager.updateAppWidget(it, buildViews(context)) }
+        updateWidgets(context, appWidgetManager, appWidgetIds)
         TableWidgetRefreshReceiver.requestRefresh(context)
     }
 
     companion object {
-        private val rowIds = arrayOf(
-            R.id.tw_row_1, R.id.tw_row_2, R.id.tw_row_3, R.id.tw_row_4, R.id.tw_row_5
-        )
-        private val rankIds = arrayOf(
-            R.id.tw_rank_1, R.id.tw_rank_2, R.id.tw_rank_3, R.id.tw_rank_4, R.id.tw_rank_5
-        )
-        private val nameIds = arrayOf(
-            R.id.tw_name_1, R.id.tw_name_2, R.id.tw_name_3, R.id.tw_name_4, R.id.tw_name_5
-        )
-        private val ptsIds = arrayOf(
-            R.id.tw_pts_1, R.id.tw_pts_2, R.id.tw_pts_3, R.id.tw_pts_4, R.id.tw_pts_5
-        )
-
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, TableWidgetProvider::class.java))
             if (ids.isEmpty()) return
-            val views = buildViews(context)
-            ids.forEach { manager.updateAppWidget(it, views) }
+            updateWidgets(context, manager, ids)
+            manager.notifyAppWidgetViewDataChanged(ids, R.id.tw_list)
+        }
+
+        private fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
+            ids.forEach { id ->
+                val views = buildViews(context)
+                val service = Intent(context, TableWidgetService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    data = Uri.parse("khlwidget://table/$id")
+                }
+                views.setRemoteAdapter(R.id.tw_list, service)
+                views.setEmptyView(R.id.tw_list, R.id.tw_empty)
+                views.setPendingIntentTemplate(R.id.tw_list, openApp(context))
+                manager.updateAppWidget(id, views)
+            }
         }
 
         fun buildViews(context: Context): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_table)
-            views.setOnClickPendingIntent(R.id.tw_root, openApp(context))
-
+            views.setOnClickPendingIntent(R.id.tw_title, openApp(context))
             val rows = MatchStore.loadStandings(context)
-            val teamId = MatchStore.loadTeam(context)?.id ?: 0
-
-            if (rows.isEmpty()) {
-                views.setViewVisibility(R.id.tw_empty, View.VISIBLE)
-                rowIds.forEach { views.setViewVisibility(it, View.GONE) }
-                return views
-            }
-            views.setViewVisibility(R.id.tw_empty, View.GONE)
-            rowIds.forEachIndexed { index, rowId ->
-                val row = rows.getOrNull(index)
-                if (row == null) {
-                    views.setViewVisibility(rowId, View.GONE)
-                } else {
-                    views.setViewVisibility(rowId, View.VISIBLE)
-                    views.setTextViewText(rankIds[index], row.rank.toString())
-                    views.setTextViewText(nameIds[index], row.name)
-                    views.setTextViewText(ptsIds[index], row.pts.toString())
-                    if (row.id == teamId) {
-                        views.setInt(rowId, "setBackgroundColor", 0xFFFFF4C2.toInt())
-                    } else {
-                        views.setInt(rowId, "setBackgroundColor", 0x00000000)
-                    }
-                }
-            }
+            views.setViewVisibility(R.id.tw_empty, if (rows.isEmpty()) View.VISIBLE else View.GONE)
             return views
         }
 
@@ -90,11 +69,89 @@ class TableWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/** Fetches fresh standings for the table widget. */
+/** Supplies table rows to the standings widget list. */
+class TableWidgetService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        TableViewsFactory(applicationContext)
+}
+
+class TableViewsFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
+    private var rows: List<StandingRow> = emptyList()
+    private var teamId: Int = 0
+    private val logos = mutableMapOf<Int, android.graphics.Bitmap?>()
+
+    override fun onCreate() {
+        reload()
+    }
+
+    override fun onDataSetChanged() {
+        reload()
+    }
+
+    private fun reload() {
+        rows = MatchStore.loadStandings(context)
+        teamId = MatchStore.loadTeam(context)?.id ?: 0
+    }
+
+    override fun onDestroy() {
+        logos.clear()
+    }
+
+    override fun getCount(): Int = rows.size
+
+    override fun getViewAt(position: Int): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_table_row)
+        val row = rows.getOrNull(position) ?: return views
+        views.setTextViewText(R.id.tw_row_rank, row.rank.toString())
+        views.setTextViewText(R.id.tw_row_name, row.name)
+        views.setTextViewText(R.id.tw_row_wins, (row.w + row.otw + row.sow).toString())
+        views.setTextViewText(R.id.tw_row_losses, (row.l + row.otl + row.sol).toString())
+        views.setTextViewText(R.id.tw_row_pts, row.pts.toString())
+
+        if (row.id == teamId) {
+            views.setInt(R.id.tw_item_root, "setBackgroundColor", 0xFFFFF4C2.toInt())
+        } else {
+            views.setInt(R.id.tw_item_root, "setBackgroundColor", 0x00000000)
+        }
+
+        val logo = if (logos.containsKey(row.id)) {
+            logos[row.id]
+        } else {
+            val bitmap = TeamLogos.loadSync(
+                context,
+                Team(row.id, row.name, row.location, row.image),
+                allowNetwork = true
+            )
+            logos[row.id] = bitmap
+            bitmap
+        }
+        if (logo != null) {
+            views.setImageViewBitmap(R.id.tw_row_logo, logo)
+            views.setViewVisibility(R.id.tw_row_logo, View.VISIBLE)
+            views.setViewVisibility(R.id.tw_row_letter, View.GONE)
+        } else {
+            views.setViewVisibility(R.id.tw_row_logo, View.GONE)
+            views.setViewVisibility(R.id.tw_row_letter, View.VISIBLE)
+            views.setTextViewText(
+                R.id.tw_row_letter,
+                row.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: ""
+            )
+        }
+        // Tapping a row opens the app (extras come from the pending intent template).
+        val fillIn = Intent().apply { putExtra("team_id", row.id) }
+        views.setOnClickFillInIntent(R.id.tw_item_root, fillIn)
+        return views
+    }
+
+    override fun getLoadingView(): RemoteViews? = null
+    override fun getViewTypeCount(): Int = 1
+    override fun getItemId(position: Int): Long = rows.getOrNull(position)?.id?.toLong() ?: position.toLong()
+    override fun hasStableIds(): Boolean = true
+}
+
+/** Fetches fresh standings and logos for the table widget. */
 class TableWidgetRefreshReceiver : BroadcastReceiver() {
     companion object {
-        private const val REQUEST_CODE = 7401
-
         fun requestRefresh(context: Context) {
             val app = context.applicationContext
             app.sendBroadcast(Intent(app, TableWidgetRefreshReceiver::class.java))
@@ -113,6 +170,9 @@ class TableWidgetRefreshReceiver : BroadcastReceiver() {
                     val rows = KhlApi.fetchStandings(stage)
                     MatchStore.saveStage(app, stage)
                     MatchStore.saveStandings(app, rows)
+                    rows.forEach { r ->
+                        TeamLogos.loadSync(app, Team(r.id, r.name, r.location, r.image), allowNetwork = true)
+                    }
                 }
                 TableWidgetProvider.updateAll(app)
             } finally {
