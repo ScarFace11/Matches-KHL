@@ -39,34 +39,11 @@ class NewsActivity : Activity() {
         super.onCreate(savedInstanceState)
         val content = Ui.vertical(this).apply {
             val p = Ui.dp(this@NewsActivity, 16)
-            setPadding(p, p, p, p)
+            setPadding(p, p, p, Ui.dp(this@NewsActivity, 84))
         }
 
         val header = Ui.horizontal(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val size = Ui.dp(this, 44)
-        val pad = Ui.dp(this, 10)
-        header.addView(
-            ImageView(this).apply {
-                setImageResource(R.drawable.ic_back)
-                background = Ui.rounded(this@NewsActivity, Palette.SURFACE, 22, Palette.BORDER)
-                elevation = Ui.dp(this@NewsActivity, 1).toFloat()
-                setPadding(pad, pad, pad, pad)
-                layoutParams = LinearLayout.LayoutParams(size, size)
-                contentDescription = getString(R.string.back_desc)
-                isClickable = true
-                setOnClickListener { finish() }
-            }
-        )
-        header.addView(
-            Ui.label(this, getString(R.string.news_label), 26, bold = true).apply {
-                val lp = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                lp.leftMargin = Ui.dp(this@NewsActivity, 12)
-                layoutParams = lp
-            }
-        )
+        header.addView(Ui.label(this, getString(R.string.news_label), 26, bold = true))
         content.addView(header)
 
         val imageUrl = intent.getStringExtra(EXTRA_IMAGE).orEmpty()
@@ -131,8 +108,12 @@ class NewsActivity : Activity() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Palette.BACKGROUND)
             addView(content)
+            isFillViewport = true
         }
-        setContentView(scroll)
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(Palette.BACKGROUND) }
+        root.addView(scroll, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(Ui.floatingBack(this) { finish() }, Ui.floatingBackParams(this))
+        setContentView(root)
         Ui.applyLightStatusBar(this)
     }
 }

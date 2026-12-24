@@ -46,13 +46,17 @@ class TeamActivity : Activity() {
 
         content = Ui.vertical(this).apply {
             val p = Ui.dp(this@TeamActivity, 16)
-            setPadding(p, p, p, p)
+            setPadding(p, p, p, Ui.dp(this@TeamActivity, 84))
         }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Palette.BACKGROUND)
             addView(content)
+            isFillViewport = true
         }
-        setContentView(scroll)
+        val root = FrameLayout(this).apply { setBackgroundColor(Palette.BACKGROUND) }
+        root.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(Ui.floatingBack(this) { finish() }, Ui.floatingBackParams(this))
+        setContentView(root)
         Ui.applyLightStatusBar(this)
 
         renderHeader(null)
@@ -82,23 +86,8 @@ class TeamActivity : Activity() {
     private fun renderHeader(info: TeamInfo?) {
         content.removeAllViews()
         val row = Ui.horizontal(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val size = Ui.dp(this, 44)
-        val pad = Ui.dp(this, 10)
-        row.addView(
-            ImageView(this).apply {
-                setImageResource(R.drawable.ic_back)
-                background = Ui.rounded(this@TeamActivity, Palette.SURFACE, 22, Palette.BORDER)
-                elevation = Ui.dp(this@TeamActivity, 1).toFloat()
-                setPadding(pad, pad, pad, pad)
-                layoutParams = LinearLayout.LayoutParams(size, size)
-                contentDescription = getString(R.string.back_desc)
-                isClickable = true
-                setOnClickListener { finish() }
-            }
-        )
         val titles = Ui.vertical(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            (layoutParams as LinearLayout.LayoutParams).leftMargin = Ui.dp(this@TeamActivity, 12)
         }
         titles.addView(Ui.label(this, info?.name?.ifBlank { teamName } ?: teamName.ifBlank { getString(R.string.team_title) }, 24, bold = true))
         val subtitle = listOfNotNull(

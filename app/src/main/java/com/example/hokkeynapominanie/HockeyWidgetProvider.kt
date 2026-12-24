@@ -8,14 +8,16 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
+import android.widget.RemoteViewsService
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * Compact 3x1 widget. Starts on the nearest match (live or next upcoming).
- * Small arrows in the bottom corners walk through past and future matches.
+ * Swipe left/right on the widget or use the corner arrows to walk past and future matches.
  */
 class HockeyWidgetProvider : AppWidgetProvider() {
 
@@ -24,7 +26,7 @@ class HockeyWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        appWidgetIds.forEach { update(context, appWidgetManager, it) }
+        appWidgetIds.forEach { appWidgetManager.updateAppWidget(it, buildViews(context, it)) }
         WidgetUpdater.requestRefresh(context)
     }
 
@@ -62,139 +64,58 @@ class HockeyWidgetProvider : AppWidgetProvider() {
             return list.lastIndex
         }
 
+        /** Index of the saved match or the nearest one. */
+        fun selectedIndex(context: Context, list: List<Match>): Int {
+            if (list.isEmpty()) return -1
+            val selectedId = MatchStore.widgetMatchId(context)
+            if (selectedId != 0L) {
+                val found = list.indexOfFirst { it.id == selectedId }
+                if (found >= 0) return found
+            }
+            return nearestIndex(list)
+        }
+
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, HockeyWidgetProvider::class.java))
             if (ids.isEmpty()) return
-            val views = buildViews(context)
-            ids.forEach { manager.updateAppWidget(it, views) }
+            ids.forEach { id -> manager.updateAppWidget(id, buildViews(context, id)) }
+            manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_flipper)
         }
 
-        private fun update(context: Context, manager: AppWidgetManager, widgetId: Int) {
-            manager.updateAppWidget(widgetId, buildViews(context))
-        }
-
-        fun buildViews(context: Context): RemoteViews {
+        fun buildViews(context: Context, widgetId: Int): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_hockey)
-            val team = MatchStore.loadTeam(context)
-            val now = System.currentTimeMillis()
-            val zone = ZoneId.systemDefault()
 
-            bindClick(context, views)
-
-            if (team == null) {
-                views.setViewVisibility(R.id.widget_prev, View.GONE)
-                views.setViewVisibility(R.id.widget_next, View.GONE)
-                bindTeam(context, views, false, null)
-                bindTeam(context, views, true, null)
-                views.setTextViewText(R.id.widget_name_a, "")
-                views.setTextViewText(R.id.widget_name_b, "")
-                views.setTextViewText(R.id.widget_score, "—")
-                views.setTextColor(R.id.widget_score, 0xFF1A1A1A.toInt())
-                views.setTextColor(R.id.widget_subtitle, 0xFF8A8F98.toInt())
-                views.setTextViewText(R.id.widget_subtitle, context.getString(R.string.widget_no_team))
-                return views
+            val service = Intent(context, MatchWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                data = Uri.parse("khlwidget://match/$widgetId")
             }
+            views.setRemoteAdapter(R.id.widget_flipper, service)
+            views.setPendingIntentTemplate(R.id.widget_flipper, openApp(context))
 
             val list = matchList(context)
-
-            if (list.isEmpty()) {
-                views.setViewVisibility(R.id.widget_prev, View.GONE)
-                views.setViewVisibility(R.id.widget_next, View.GONE)
-                views.setTextViewText(R.id.widget_name_a, team.name)
-                views.setTextViewText(R.id.widget_name_b, "")
-                views.setTextViewText(R.id.widget_score, "—")
-                views.setTextColor(R.id.widget_score, 0xFF1A1A1A.toInt())
-                views.setTextColor(R.id.widget_subtitle, 0xFF8A8F98.toInt())
-                views.setTextViewText(R.id.widget_subtitle, context.getString(R.string.widget_no_matches))
-                bindTeam(context, views, false, team)
-                bindTeam(context, views, true, null)
-                return views
-            }
-
-            // Selected match, or the nearest one by default (id 0 means "nearest").
-            val selectedId = MatchStore.widgetMatchId(context)
-            var index = if (selectedId != 0L) list.indexOfFirst { it.id == selectedId } else -1
-            if (index < 0) index = nearestIndex(list, now)
-            val match = list[index]
-            val counter = if (list.size > 1) " · ${index + 1}/${list.size}" else ""
-
             val navVisibility = if (list.size > 1) View.VISIBLE else View.GONE
             views.setViewVisibility(R.id.widget_prev, navVisibility)
             views.setViewVisibility(R.id.widget_next, navVisibility)
-            bindNav(context, views, index, list.size)
 
-            views.setTextViewText(R.id.widget_name_a, match.teamA.name)
-            views.setTextViewText(R.id.widget_name_b, match.teamB.name)
-            bindTeam(context, views, false, match.teamA)
-            bindTeam(context, views, true, match.teamB)
-
-            val date = MatchFormat.startZoned(match, zone).toLocalDate()
-            val today = LocalDate.now(zone)
-            val dateText = when {
-                date == today -> context.getString(R.string.widget_chip_today)
-                date == today.plusDays(1) -> context.getString(R.string.widget_chip_tomorrow)
-                else -> MatchFormat.dateShort(date)
-            }
-
-            when {
-                match.state == "in_progress" -> {
-                    views.setTextColor(R.id.widget_score, Palette.LIVE_TEXT)
-                    views.setTextColor(R.id.widget_subtitle, Palette.LIVE_TEXT)
-                    views.setTextViewText(R.id.widget_score, MatchFormat.scoreText(match))
-                    views.setTextViewText(
-                        R.id.widget_subtitle,
-                        context.getString(R.string.widget_live_short) + counter
-                    )
-                }
-                match.state == "finished" || match.startAt <= now -> {
-                    views.setTextColor(R.id.widget_score, 0xFF1A1A1A.toInt())
-                    views.setTextColor(R.id.widget_subtitle, 0xFF8A8F98.toInt())
-                    views.setTextViewText(R.id.widget_score, MatchFormat.scoreText(match))
-                    views.setTextViewText(R.id.widget_subtitle, dateText + counter)
-                }
-                else -> {
-                    views.setTextColor(R.id.widget_score, 0xFF1A1A1A.toInt())
-                    views.setTextColor(R.id.widget_subtitle, 0xFF8A8F98.toInt())
-                    views.setTextViewText(R.id.widget_score, MatchFormat.time(match))
-                    views.setTextViewText(R.id.widget_subtitle, dateText + counter)
-                }
+            if (list.isNotEmpty()) {
+                val index = selectedIndex(context, list)
+                views.setDisplayedChild(R.id.widget_flipper, index)
+                bindNav(context, views, index, list.size)
             }
             return views
         }
 
-        private fun bindTeam(context: Context, views: RemoteViews, second: Boolean, team: Team?) {
-            val logoId = if (second) R.id.widget_logo_b else R.id.widget_logo_a
-            val letterId = if (second) R.id.widget_letter_b else R.id.widget_letter_a
-            if (team == null) {
-                views.setViewVisibility(logoId, View.GONE)
-                views.setViewVisibility(letterId, View.GONE)
-                return
-            }
-            val bitmap = TeamLogos.loadSync(context.applicationContext, team, allowNetwork = false)
-            if (bitmap != null) {
-                views.setImageViewBitmap(logoId, bitmap)
-                views.setViewVisibility(logoId, View.VISIBLE)
-                views.setViewVisibility(letterId, View.GONE)
-            } else {
-                views.setViewVisibility(logoId, View.GONE)
-                views.setViewVisibility(letterId, View.VISIBLE)
-                val letter = team.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: ""
-                views.setTextViewText(letterId, letter)
-            }
-        }
-
-        private fun bindClick(context: Context, views: RemoteViews) {
+        private fun openApp(context: Context): PendingIntent {
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
-            val pending = PendingIntent.getActivity(
+            return PendingIntent.getActivity(
                 context,
                 7100,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_root, pending)
         }
 
         private fun bindNav(context: Context, views: RemoteViews, index: Int, size: Int) {
@@ -226,6 +147,133 @@ class HockeyWidgetProvider : AppWidgetProvider() {
     }
 }
 
+/** Supplies match pages to the swipeable widget. */
+class MatchWidgetService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        MatchViewsFactory(applicationContext)
+}
+
+class MatchViewsFactory(private val context: Context) : RemoteViewsService.RemoteViewsFactory {
+    private var matches: List<Match> = emptyList()
+    private var team: Team? = null
+
+    override fun onCreate() {
+        reload()
+    }
+
+    override fun onDataSetChanged() {
+        reload()
+    }
+
+    private fun reload() {
+        team = MatchStore.loadTeam(context)
+        matches = if (team == null) emptyList() else HockeyWidgetProvider.matchList(context)
+    }
+
+    override fun onDestroy() {
+        matches = emptyList()
+    }
+
+    override fun getCount(): Int {
+        if (team == null) return 1
+        return if (matches.isEmpty()) 1 else matches.size
+    }
+
+    override fun getViewAt(position: Int): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_hockey_item)
+        views.setOnClickFillInIntent(R.id.widget_item_root, Intent())
+
+        val t = team
+        if (t == null) {
+            bindEmpty(context, views, null, context.getString(R.string.widget_no_team), teamB = null)
+            return views
+        }
+        if (matches.isEmpty()) {
+            views.setTextViewText(R.id.widget_name_a, t.name)
+            bindEmpty(context, views, t, context.getString(R.string.widget_no_matches), teamB = null)
+            return views
+        }
+        val match = matches.getOrNull(position) ?: return views
+        val zone = ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+
+        views.setTextViewText(R.id.widget_name_a, match.teamA.name)
+        views.setTextViewText(R.id.widget_name_b, match.teamB.name)
+        bindTeam(context, views, false, match.teamA)
+        bindTeam(context, views, true, match.teamB)
+
+        val date = MatchFormat.startZoned(match, zone).toLocalDate()
+        val today = LocalDate.now(zone)
+        val dateText = when {
+            date == today -> context.getString(R.string.widget_chip_today)
+            date == today.plusDays(1) -> context.getString(R.string.widget_chip_tomorrow)
+            else -> MatchFormat.dateShort(date)
+        }
+        val counter = if (matches.size > 1) " · ${position + 1}/${matches.size}" else ""
+
+        when {
+            match.state == "in_progress" -> {
+                views.setTextColor(R.id.widget_score, Palette.LIVE_TEXT)
+                views.setTextColor(R.id.widget_subtitle, Palette.LIVE_TEXT)
+                views.setTextViewText(R.id.widget_score, MatchFormat.scoreText(match))
+                views.setTextViewText(
+                    R.id.widget_subtitle,
+                    context.getString(R.string.widget_live_short) + counter
+                )
+            }
+            match.state == "finished" || match.startAt <= now -> {
+                views.setTextColor(R.id.widget_score, 0xFF1A1A1A.toInt())
+                views.setTextColor(R.id.widget_subtitle, 0xFF8A8F98.toInt())
+                views.setTextViewText(R.id.widget_score, MatchFormat.scoreText(match))
+                views.setTextViewText(R.id.widget_subtitle, dateText + counter)
+            }
+            else -> {
+                views.setTextColor(R.id.widget_score, 0xFF1A1A1A.toInt())
+                views.setTextColor(R.id.widget_subtitle, 0xFF8A8F98.toInt())
+                views.setTextViewText(R.id.widget_score, MatchFormat.time(match))
+                views.setTextViewText(R.id.widget_subtitle, dateText + counter)
+            }
+        }
+        return views
+    }
+
+    private fun bindEmpty(context: Context, views: RemoteViews, teamA: Team?, text: String, teamB: Team?) {
+        views.setTextViewText(R.id.widget_name_b, "")
+        views.setTextViewText(R.id.widget_score, "—")
+        views.setTextColor(R.id.widget_score, 0xFF1A1A1A.toInt())
+        views.setTextColor(R.id.widget_subtitle, 0xFF8A8F98.toInt())
+        views.setTextViewText(R.id.widget_subtitle, text)
+        bindTeam(context, views, false, teamA)
+        bindTeam(context, views, true, teamB)
+    }
+
+    private fun bindTeam(context: Context, views: RemoteViews, second: Boolean, team: Team?) {
+        val logoId = if (second) R.id.widget_logo_b else R.id.widget_logo_a
+        val letterId = if (second) R.id.widget_letter_b else R.id.widget_letter_a
+        if (team == null) {
+            views.setViewVisibility(logoId, View.GONE)
+            views.setViewVisibility(letterId, View.GONE)
+            return
+        }
+        val bitmap = TeamLogos.loadSync(context.applicationContext, team, allowNetwork = false)
+        if (bitmap != null) {
+            views.setImageViewBitmap(logoId, bitmap)
+            views.setViewVisibility(logoId, View.VISIBLE)
+            views.setViewVisibility(letterId, View.GONE)
+        } else {
+            views.setViewVisibility(logoId, View.GONE)
+            views.setViewVisibility(letterId, View.VISIBLE)
+            val letter = team.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: ""
+            views.setTextViewText(letterId, letter)
+        }
+    }
+
+    override fun getLoadingView(): RemoteViews? = null
+    override fun getViewTypeCount(): Int = 1
+    override fun getItemId(position: Int): Long = matches.getOrNull(position)?.id ?: -1L
+    override fun hasStableIds(): Boolean = true
+}
+
 /** Handles the widget's corner arrows and remembers the selected match. */
 class WidgetNavReceiver : BroadcastReceiver() {
     companion object {
@@ -238,7 +286,11 @@ class WidgetNavReceiver : BroadcastReceiver() {
         val list = HockeyWidgetProvider.matchList(appContext)
         val size = list.size
         if (size <= 0) return
-        val current = Math.floorMod(intent.getIntExtra(EXTRA_INDEX, 0), size)
+        val current = if (intent.hasExtra(EXTRA_INDEX)) {
+            Math.floorMod(intent.getIntExtra(EXTRA_INDEX, 0), size)
+        } else {
+            HockeyWidgetProvider.selectedIndex(appContext, list)
+        }
         val next = when (intent.action) {
             HockeyWidgetProvider.ACTION_PREV -> (current - 1 + size) % size
             HockeyWidgetProvider.ACTION_NEXT -> (current + 1) % size

@@ -166,6 +166,26 @@ object Ui {
         return row
     }
 
+    /** Round back button that stays in the bottom-left corner on top of scrollable content. */
+    fun floatingBack(activity: Activity, onBack: () -> Unit): ImageView = ImageView(activity).apply {
+        setImageResource(R.drawable.ic_back)
+        background = rounded(activity, Palette.SURFACE, 24, Palette.BORDER)
+        elevation = dp(activity, 6).toFloat()
+        val pad = dp(activity, 12)
+        setPadding(pad, pad, pad, pad)
+        contentDescription = activity.getString(R.string.back_desc)
+        isClickable = true
+        setOnClickListener { onBack() }
+    }
+
+    fun floatingBackParams(activity: Activity): FrameLayout.LayoutParams {
+        val margin = dp(activity, 16)
+        return FrameLayout.LayoutParams(dp(activity, 48), dp(activity, 48), Gravity.BOTTOM or Gravity.START).apply {
+            leftMargin = margin
+            bottomMargin = margin
+        }
+    }
+
     fun applyLightStatusBar(activity: Activity) {
         val view = activity.window.decorView
         view.systemUiVisibility = view.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
