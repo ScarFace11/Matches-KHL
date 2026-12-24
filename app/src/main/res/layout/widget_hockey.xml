@@ -4,18 +4,19 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_hockey_bg"
-    android:paddingStart="6dp"
-    android:paddingTop="3dp"
-    android:paddingEnd="6dp"
-    android:paddingBottom="3dp">
+    android:paddingStart="4dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="2dp">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="1dp"
+        android:layout_height="match_parent"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp"
+        android:paddingBottom="12dp">
 
         <FrameLayout
             android:layout_width="20dp"
@@ -133,8 +134,8 @@
 
     <TextView
         android:id="@+id/widget_prev"
-        android:layout_width="16dp"
-        android:layout_height="16dp"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
         android:layout_gravity="bottom|start"
         android:background="@drawable/widget_round_gray"
         android:contentDescription="@string/widget_prev"
@@ -142,13 +143,13 @@
         android:includeFontPadding="false"
         android:text="‹"
         android:textColor="#1A1A1A"
-        android:textSize="12sp"
+        android:textSize="11sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_next"
-        android:layout_width="16dp"
-        android:layout_height="16dp"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
         android:layout_gravity="bottom|end"
         android:background="@drawable/widget_round_gray"
         android:contentDescription="@string/widget_next"
@@ -156,6 +157,6 @@
         android:includeFontPadding="false"
         android:text="›"
         android:textColor="#1A1A1A"
-        android:textSize="12sp"
+        android:textSize="11sp"
         android:textStyle="bold" />
 </FrameLayout>
