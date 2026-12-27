@@ -3,14 +3,20 @@
 Приложение для Android, которое следит за матчами вашей команды КХЛ: расписание, счёт, напоминания, турнирная таблица, состав и статистика игроков.
 
 <p align="center">
-  <img src="docs/home.png" width="200" alt="Главный экран">
-  <img src="docs/roster.png" width="200" alt="Состав команды">
-  <img src="docs/player.png" width="200" alt="Карточка игрока">
-  <img src="docs/compare.png" width="200" alt="Сравнение игроков">
+  <img src="docs/home.png" width="200" alt="Главная страница">
+  <img src="docs/favorites.png" width="200" alt="Избранное">
+  <img src="docs/table.png" width="200" alt="Турнирная таблица">
+  <img src="docs/team.png" width="200" alt="Информация о команде">
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="280" alt="Сценарий работы: состав → карточка игрока → сравнение → выбор игрока">
+  <img src="docs/history.png" width="200" alt="История матчей">
+  <img src="docs/match_top.png" width="200" alt="Информация о матче">
+  <img src="docs/match_bottom.png" width="200" alt="Информация о матче — статистика и видео">
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" width="280" alt="Сценарий работы: главная → избранное → таблица → история → матч">
 </p>
 
 ## Что умеет
@@ -42,3 +48,7 @@
 
 - Kotlin, только стандартные API Android, без сторонних библиотек.
 - Минимальная версия — Android 8.0 (API 26), целевая — Android 14 (API 34).
+
+## Лицензия
+
+MIT — подробности в файле [LICENSE](LICENSE).
