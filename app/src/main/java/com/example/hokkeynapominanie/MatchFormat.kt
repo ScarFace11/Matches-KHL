@@ -56,12 +56,6 @@ object MatchFormat {
     fun dateWithYear(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru", "RU"))).replace(".", "")
 
-    fun newsDate(millis: Long): String {
-        if (millis <= 0L) return ""
-        return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale("ru", "RU")))
-    }
-
     /** "Победа"/"Поражение" for a finished match from the tracked team's point of view. */
     fun resultText(match: Match, teamId: Int): String? {
         if (match.state != "finished") return null

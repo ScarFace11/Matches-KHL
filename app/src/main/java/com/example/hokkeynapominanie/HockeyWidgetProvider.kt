@@ -213,8 +213,8 @@ class MatchViewsFactory(private val context: Context) : RemoteViewsService.Remot
 
         when {
             match.state == "in_progress" -> {
-                views.setTextColor(R.id.widget_score, Palette.LIVE_TEXT)
-                views.setTextColor(R.id.widget_subtitle, Palette.LIVE_TEXT)
+                views.setTextColor(R.id.widget_score, 0xFFC5221F.toInt())
+                views.setTextColor(R.id.widget_subtitle, 0xFFC5221F.toInt())
                 views.setTextViewText(R.id.widget_score, MatchFormat.scoreText(match))
                 views.setTextViewText(
                     R.id.widget_subtitle,

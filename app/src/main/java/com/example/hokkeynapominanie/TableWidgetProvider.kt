@@ -24,6 +24,11 @@ class TableWidgetProvider : AppWidgetProvider() {
         TableWidgetRefreshReceiver.requestRefresh(context)
     }
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        TableWidgetRefreshReceiver.requestRefresh(context)
+    }
+
     companion object {
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -117,10 +122,12 @@ class TableViewsFactory(private val context: Context) : RemoteViewsService.Remot
         val logo = if (logos.containsKey(row.id)) {
             logos[row.id]
         } else {
+            // Only bundled/downloaded logos here: fetching 22 logos on the launcher's binder thread
+            // times out the widget and makes it unusable.
             val bitmap = TeamLogos.loadSync(
                 context,
                 Team(row.id, row.name, row.location, row.image),
-                allowNetwork = true
+                allowNetwork = false
             )
             logos[row.id] = bitmap
             bitmap
@@ -170,9 +177,6 @@ class TableWidgetRefreshReceiver : BroadcastReceiver() {
                     val rows = KhlApi.fetchStandings(stage)
                     MatchStore.saveStage(app, stage)
                     MatchStore.saveStandings(app, rows)
-                    rows.forEach { r ->
-                        TeamLogos.loadSync(app, Team(r.id, r.name, r.location, r.image), allowNetwork = true)
-                    }
                 }
                 TableWidgetProvider.updateAll(app)
             } finally {

@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -156,12 +155,7 @@ class MatchReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, "match_reminders")
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }
+        val builder = Notification.Builder(context, "match_reminders")
         val notification = builder
             .setSmallIcon(R.drawable.ic_stat_hockey)
             .setContentTitle(title)
@@ -249,12 +243,7 @@ object GoalNotifier {
             score,
             match.teamB.name
         ).trim()
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, ReminderScheduler.goalChannelId())
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }
+        val builder = Notification.Builder(context, ReminderScheduler.goalChannelId())
         val notification = builder
             .setSmallIcon(R.drawable.ic_stat_hockey)
             .setContentTitle(title)

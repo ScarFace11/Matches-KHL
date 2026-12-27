@@ -29,18 +29,26 @@
     <string name="notif_today_text">%1$s — %2$s, начало в %3$s</string>
     <string name="notif_hour_title">Скоро матч</string>
     <string name="notif_hour_text">%1$s — %2$s, начало в %3$s</string>
-    <string name="toast_no_team">Сначала выберите команду</string>
     <string name="widget_description">Ближайший матч и счёт выбранной команды КХЛ</string>
     <string name="widget_no_team">Команда не выбрана</string>
     <string name="widget_no_matches">Ближайших матчей нет</string>
-    <string name="widget_chip_live">Идёт сейчас</string>
     <string name="widget_chip_today">Сегодня</string>
     <string name="widget_chip_tomorrow">Завтра</string>
 
     <string name="tab_home">Главная</string>
+    <string name="tab_favorites">Избранное</string>
     <string name="tab_table">Таблица</string>
+    <string name="favorites_subtitle">Сохранённые матчи</string>
+    <string name="favorites_empty">В избранном пока пусто. Нажмите «☆ В избранное» на карточке матча или на странице матча.</string>
+    <string name="favorite_add">☆ В избранное</string>
+    <string name="favorite_added">★ В избранном</string>
+    <string name="broadcast_official_closed">Официальная трансляция ▾</string>
+    <string name="broadcast_official_open">Официальная трансляция ▴</string>
+    <string name="broadcast_free">Бесплатная трансляция</string>
+    <string name="broadcast_kinopoisk">Кинопоиск</string>
+    <string name="broadcast_khl">КХЛ — страница матча</string>
     <string name="tab_history">История</string>
-    <string name="tab_news">Новости</string>
+    <string name="tab_settings">Настройки</string>
     <string name="filter_all">Все</string>
     <string name="filter_home">Дома</string>
     <string name="filter_away">В гостях</string>
@@ -57,17 +65,49 @@
     <string name="table_col_goals">Ш</string>
     <string name="table_col_points">О</string>
     <string name="table_legend">И — игры, В — победы, П — поражения, Ш — шайбы, О — очки</string>
+    <string name="table_subtab_table">Таблица</string>
+    <string name="table_subtab_bracket">Турнирная сетка</string>
+    <string name="loading_bracket">Загружаем турнирную сетку…</string>
+    <string name="bracket_empty">Турнирная сетка плей-офф пока недоступна.</string>
+    <string name="bracket_season_format">Плей-офф %1$s</string>
+    <string name="bracket_game_format">М%1$d · %2$s ›</string>
+    <string name="bracket_round_qf">1/4 финала</string>
+    <string name="bracket_round_sf">1/2 финала</string>
+    <string name="bracket_round_cf">Финал конференции</string>
+    <string name="bracket_round_final">Финал</string>
+    <string name="bracket_west">Запад</string>
+    <string name="bracket_east">Восток</string>
+    <string name="bracket_series_title_format">%1$s — %2$s · %3$d:%4$d</string>
+    <string name="bracket_open_series">%1$s — %2$s. Открыть все матчи серии</string>
+    <string name="bracket_no_games">Матчи этой серии пока не сыграны.</string>
+    <string name="bracket_close">Закрыть</string>
+    <string name="bracket_hint">Нажмите на карточку серии, чтобы открыть все её матчи</string>
 
     <string name="history_title">История матчей</string>
     <string name="history_subtitle">Результаты прошедших игр</string>
     <string name="history_empty">Прошедших матчей пока нет.</string>
     <string name="error_history">Не удалось загрузить историю матчей. Проверьте интернет.</string>
+    <string name="history_search_hint">Поиск: соперник, дата, месяц, год</string>
+    <string name="history_search_clear">Очистить поиск</string>
+    <string name="history_search_empty">Ничего не найдено. Попробуйте изменить запрос.</string>
+    <string name="history_found">Найдено: %1$d</string>
+    <string name="history_recent">За последний год</string>
+    <string name="history_older">Ранее</string>
+    <string name="history_loading_more">Загружаем ещё матчи…</string>
+    <string name="history_load_more">Загрузить ещё</string>
+    <string name="history_load_more_error">Не удалось загрузить. Нажмите «Загрузить ещё», чтобы повторить.</string>
 
-    <string name="news_title">Новости</string>
-    <string name="news_empty">Новостей пока нет.</string>
-    <string name="error_news">Не удалось загрузить новости. Проверьте интернет.</string>
-    <string name="news_open">Открыть на КХЛ</string>
-    <string name="news_label">Новость</string>
+    <string name="settings_title">Настройки</string>
+    <string name="settings_subtitle">Уведомления, внешний вид и обновления</string>
+    <string name="settings_section_notifications">Уведомления</string>
+    <string name="settings_section_appearance">Внешний вид</string>
+    <string name="settings_section_about">О приложении</string>
+    <string name="settings_theme">Тема оформления</string>
+    <string name="settings_theme_dialog_title">Выберите тему</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_system">Системная</string>
+    <string name="settings_version">Версия приложения</string>
 
     <string name="detail_title">Матч</string>
     <string name="detail_loading">Загружаем матч…</string>
@@ -82,8 +122,6 @@
     <string name="detail_live">Трансляция</string>
     <string name="detail_open_khl">Открыть на КХЛ</string>
     <string name="detail_periods">Счёт по периодам</string>
-    <string name="detail_result">Результат</string>
-    <string name="detail_arena">Арена</string>
     <string name="video_title">Видео</string>
     <string name="video_error">Не удалось открыть видео</string>
     <string name="video_loading">Загружаем видео…</string>
@@ -91,7 +129,6 @@
 
     <string name="loading_table">Загружаем таблицу…</string>
     <string name="loading_history">Загружаем историю…</string>
-    <string name="loading_news">Загружаем новости…</string>
 
     <string name="widget_prev">Предыдущий матч</string>
     <string name="widget_next">Следующий матч</string>
@@ -134,7 +171,37 @@
     <string name="table_widget_pts">О</string>
 
     <string name="update_available">Доступно обновление %1$s</string>
-    <string name="update_download">Скачать</string>
+    <string name="update_download">Обновить</string>
     <string name="update_dismiss">Скрыть уведомление</string>
-    <string name="update_hint">Нажмите «Скачать», чтобы установить новую версию</string>
+    <string name="update_hint">Нажмите «Обновить» — приложение скачает и установит новую версию</string>
+    <string name="update_downloading">Скачиваем обновление… %1$d%%</string>
+    <string name="update_installing">Подтвердите установку в окне системы</string>
+    <string name="update_error">Не удалось установить обновление</string>
+    <string name="update_busy_download">Загрузка…</string>
+    <string name="update_busy_install">Установка…</string>
+    <string name="update_permission_needed">Разрешите установку приложений для «Матчи КХЛ»</string>
+    <string name="update_install_success">Приложение обновлено</string>
+    <string name="update_install_failed">Не удалось установить обновление</string>
+
+    <string name="shortcut_nearest">Ближайший матч</string>
+    <string name="shortcut_nearest_short">Матч</string>
+    <string name="shortcut_table">Таблица</string>
+    <string name="shortcut_favorites">Избранное</string>
+    <string name="status_online">Онлайн</string>
+    <string name="status_offline">Оффлайн</string>
+    <string name="status_checking">Проверка</string>
+
+    <string name="widget_prev_symbol">‹</string>
+    <string name="widget_next_symbol">›</string>
+    <string name="widget_placeholder_letter_a">Л</string>
+    <string name="widget_placeholder_team_a">Локомотив</string>
+    <string name="widget_placeholder_time">19:30</string>
+    <string name="widget_placeholder_date">24 дек</string>
+    <string name="widget_placeholder_team_b">ЦСКА</string>
+    <string name="widget_placeholder_letter_b">Ц</string>
+    <string name="table_widget_rank">#</string>
+    <string name="table_widget_placeholder_rank">1</string>
+    <string name="table_widget_placeholder_wins">20</string>
+    <string name="table_widget_placeholder_losses">15</string>
+    <string name="table_widget_placeholder_pts">56</string>
 </resources>

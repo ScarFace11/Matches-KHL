@@ -30,6 +30,7 @@ object RemoteImages {
         }
         val cached = memory.get(u)
         if (cached != null) {
+            target.tag = u
             target.setImageBitmap(cached)
             return
         }

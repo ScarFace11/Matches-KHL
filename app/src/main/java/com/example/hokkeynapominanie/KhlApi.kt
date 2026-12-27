@@ -6,6 +6,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
 
 data class Team(
     val id: Int,
@@ -30,8 +31,54 @@ data class Match(
     val stageName: String = "",
     val hasVideo: Boolean = false,
     val m3u8Url: String = "",
-    val iframeUrl: String = ""
+    val iframeUrl: String = "",
+    val oddsA: Double? = null,
+    val oddsDraw: Double? = null,
+    val oddsB: Double? = null,
+    val oddsUrl: String = "",
+    val isFree: Boolean = false,
+    val yandexId: String = "",
+    val yandexRights: Boolean = false,
+    val khlId: Long = 0L,
+    val outerStageId: Int = 0
+) {
+    /** Win probabilities in percent (team A, draw, team B) derived from bookmaker odds. */
+    fun oddsProbabilities(): Triple<Int, Int, Int>? {
+        val a = oddsA ?: return null
+        val b = oddsB ?: return null
+        if (a <= 1.0 || b <= 1.0) return null
+        val invA = 1.0 / a
+        val invD = if (oddsDraw != null && oddsDraw > 1.0) 1.0 / oddsDraw else 0.0
+        val invB = 1.0 / b
+        val sum = invA + invD + invB
+        if (sum <= 0) return null
+        val pA = Math.round(invA * 100 / sum).toInt()
+        val pD = Math.round(invD * 100 / sum).toInt()
+        return Triple(pA, pD, (100 - pA - pD).coerceAtLeast(0))
+    }
+}
+
+data class MatchOdds(
+    val teamAWin: Double,
+    val draw: Double,
+    val teamBWin: Double,
+    val url: String = ""
 )
+
+data class PlayoffGame(val score: String, val ots: String, val eventId: Long = 0L)
+
+data class PlayoffPair(
+    val teamA: Team,
+    val teamB: Team,
+    val scoreA: Int,
+    val scoreB: Int,
+    val winner: Int,
+    val games: List<PlayoffGame>
+)
+
+data class PlayoffRound(val level: Int, val title: String, val pairs: List<PlayoffPair>)
+
+data class PlayoffBracket(val season: String, val rounds: List<PlayoffRound>)
 
 data class StageInfo(val id: Int, val title: String, val season: String) {
     val label: String get() = if (season.isBlank()) title else "$title $season"
@@ -56,15 +103,6 @@ data class StandingRow(
     val conference: String
 )
 
-data class NewsItem(
-    val id: Long,
-    val date: Long,
-    val title: String,
-    val image: String,
-    val bodyHtml: String,
-    val outerUrl: String
-)
-
 data class Goal(
     val time: Int,
     val period: Int,
@@ -79,6 +117,10 @@ data class Goal(
 data class StatRow(val label: String, val a: String, val b: String)
 
 data class VideoLink(val title: String, val m3u8: String, val iframe: String)
+
+data class HistoryCursor(val stageId: Int, val beforeSec: Long?)
+
+data class HistoryPage(val matches: List<Match>, val hasMore: Boolean, val next: HistoryCursor?)
 
 data class TeamInfo(
     val id: Int,
@@ -112,7 +154,9 @@ data class PlayerStat(
     val role: String = "",
     val age: Int = 0,
     val height: Int = 0,
-    val weight: Int = 0
+    val weight: Int = 0,
+    val birthday: Long = 0,
+    val details: List<Pair<String, String>> = emptyList()
 ) {
     val isGoalie: Boolean get() = roleKey == "goaltender"
     val savePercent: Int?
@@ -140,13 +184,25 @@ object KhlApi {
     private const val BASE = "https://khl.api.webcaster.pro/api/khl_mobile/"
     private const val USER_AGENT = "HokkeyNapominanie/1.0 (Android)"
     private const val PLAYERS_PAGE_SIZE = 16
-    private val playersCache = mutableMapOf<Int, List<PlayerStat>>()
+    private const val EVENTS_PAGE_SIZE = 16
+    private val playersCache = java.util.concurrent.ConcurrentHashMap<Int, List<PlayerStat>>()
+    @Volatile
+    private var teamsCache: List<Team>? = null
+    @Volatile
+    private var tablesCache: JSONArray? = null
+    @Volatile
+    private var tablesFetchedAt = 0L
+    @Volatile
+    private var historyStages: List<Int>? = null
+    @Volatile
+    private var historyStagesFetchedAt = 0L
 
     /** Folder for saved API responses; shown when the network is unavailable. */
     @Volatile
     var cacheDir: File? = null
 
     fun fetchTeams(): List<Team> {
+        teamsCache?.let { return it }
         val arr = JSONArray(get(BASE + "teams_v2.json"))
         val result = mutableListOf<Team>()
         for (i in 0 until arr.length()) {
@@ -154,10 +210,97 @@ object KhlApi {
             val team = parseTeam(t)
             if (team.id != 0 && team.name.isNotBlank()) result.add(team)
         }
-        return result.sortedBy { it.name.lowercase() }
+        val sorted = result.sortedBy { it.name.lowercase() }
+        if (sorted.isNotEmpty()) teamsCache = sorted
+        return sorted
     }
 
-    fun fetchMatches(teamId: Int): List<Match> {
+    /** Bookmaker odds for a match (shown as win probabilities on upcoming match cards). */
+    fun fetchMatchOdds(eventId: Long): MatchOdds? {
+        val root = JSONObject(get(BASE + "event_v2.json?id=" + eventId))
+        val b = root.optJSONObject("event")?.optJSONObject("bets") ?: return null
+        val a = b.optDouble("team_a_win", 0.0)
+        val d = b.optDouble("draw", 0.0)
+        val bb = b.optDouble("team_b_win", 0.0)
+        if (a <= 1.0 || bb <= 1.0) return null
+        return MatchOdds(a, if (d > 1.0) d else 0.0, bb, str(b, "url"))
+    }
+
+    /** tables_v2.json is ~1.3 MB; reuse one download for standings and bracket. */
+    private fun fetchTables(): JSONArray {
+        val cached = tablesCache
+        if (cached != null && System.currentTimeMillis() - tablesFetchedAt < 30_000L) return cached
+        val arr = JSONArray(get(BASE + "tables_v2.json"))
+        tablesCache = arr
+        tablesFetchedAt = System.currentTimeMillis()
+        return arr
+    }
+
+    /** Playoff bracket from the latest season that has one (tables_v2 -> stages -> playoff). */
+    fun fetchPlayoffBracket(): PlayoffBracket? {
+        val tables = fetchTables()
+        for (si in 0 until tables.length()) {
+            val season = tables.optJSONObject(si) ?: continue
+            val stages = season.optJSONArray("stages") ?: continue
+            val rounds = mutableListOf<PlayoffRound>()
+            for (i in 0 until stages.length()) {
+                val st = stages.optJSONObject(i) ?: continue
+                val arr = st.optJSONArray("playoff") ?: continue
+                for (j in 0 until arr.length()) {
+                    val r = arr.optJSONObject(j) ?: continue
+                    val pairsArr = r.optJSONArray("pairs") ?: continue
+                    val pairs = mutableListOf<PlayoffPair>()
+                    for (k in 0 until pairsArr.length()) {
+                        val p = pairsArr.optJSONObject(k) ?: continue
+                        val ta = p.optJSONObject("team_a") ?: continue
+                        val tb = p.optJSONObject("team_b") ?: continue
+                        val sc = p.optJSONArray("score")
+                        val games = mutableListOf<PlayoffGame>()
+                        p.optJSONArray("games")?.let { g ->
+                            for (n in 0 until g.length()) {
+                                val go = g.optJSONObject(n) ?: continue
+                                games.add(
+                                    PlayoffGame(
+                                        score = str(go, "score"),
+                                        ots = str(go, "ots"),
+                                        eventId = go.optLong("event_id", 0L)
+                                    )
+                                )
+                            }
+                        }
+                        pairs.add(
+                            PlayoffPair(
+                                teamA = parseTeam(ta),
+                                teamB = parseTeam(tb),
+                                scoreA = sc?.optInt(0, 0) ?: 0,
+                                scoreB = sc?.optInt(1, 0) ?: 0,
+                                winner = p.optInt("winner", -1),
+                                games = games
+                            )
+                        )
+                    }
+                    if (pairs.isNotEmpty()) {
+                        rounds.add(
+                            PlayoffRound(
+                                level = r.optInt("level", 0),
+                                title = str(r, "title"),
+                                pairs = pairs
+                            )
+                        )
+                    }
+                }
+            }
+            if (rounds.isNotEmpty()) {
+                return PlayoffBracket(
+                    season = str(season, "season"),
+                    rounds = rounds.sortedByDescending { it.level }
+                )
+            }
+        }
+        return null
+    }
+
+    fun fetchMatches(teamId: Int, withLive: Boolean = true): List<Match> {
         val nowSec = System.currentTimeMillis() / 1000
         val url = BASE + "events_v2?q%5Bteam_a_or_team_b_in%5D%5B%5D=" + teamId +
             "&q%5Bstart_at_gt_time_from_unixtime%5D=" + nowSec +
@@ -169,8 +312,9 @@ object KhlApi {
             val match = parseEvent(e) ?: continue
             result.add(match)
         }
+        if (!withLive) return result.sortedBy { it.startAt }
         // Live matches: fetch game clock from detailed event data.
-        val withLive = result.map { m ->
+        val detailed = result.map { m ->
             if (m.state == "in_progress") {
                 val details = runCatching { fetchLiveDetails(m.id) }.getOrNull()
                 if (details != null) {
@@ -186,22 +330,97 @@ object KhlApi {
                 } else m
             } else m
         }
-        return withLive.sortedBy { it.startAt }
+        return detailed.sortedBy { it.startAt }
     }
 
-    fun fetchHistory(teamId: Int): List<Match> {
+    fun fetchHistory(teamId: Int): List<Match> =
+        fetchHistoryPage(teamId, null, emptySet()).matches
+
+    /**
+     * One page (up to 16 events) of past matches, newest first. Continues from [cursor]
+     * and moves to older seasons once the current stage runs out. [knownIds] skips
+     * matches already loaded (the API repeats the boundary match between pages).
+     */
+    fun fetchHistoryPage(
+        teamId: Int,
+        cursor: HistoryCursor?,
+        knownIds: Set<Long> = emptySet()
+    ): HistoryPage {
         val nowSec = System.currentTimeMillis() / 1000
-        val url = BASE + "events_v2?q%5Bteam_a_or_team_b_in%5D%5B%5D=" + teamId +
-            "&q%5Bstart_at_lt_time_from_unixtime%5D=" + nowSec +
-            "&order_direction=desc"
-        val arr = JSONArray(get(url))
-        val result = mutableListOf<Match>()
-        for (i in 0 until arr.length()) {
-            val e = arr.getJSONObject(i).optJSONObject("event") ?: continue
-            val match = parseEvent(e) ?: continue
-            if (match.state == "finished") result.add(match)
+        var stageId = cursor?.stageId
+        var beforeSec = cursor?.beforeSec
+        val added = mutableListOf<Match>()
+        var attempts = 0
+        while (attempts < 60) {
+            attempts++
+            val url = BASE + "events_v2?q%5Bteam_a_or_team_b_in%5D%5B%5D=" + teamId +
+                (if (stageId != null) "&stage_id=" + stageId else "") +
+                "&q%5Bstart_at_lt_time_from_unixtime%5D=" + (beforeSec ?: nowSec) +
+                "&order_direction=desc"
+            val arr = JSONArray(get(url))
+            val seen = knownIds.toMutableSet()
+            added.forEach { seen.add(it.id) }
+            var oldest: Long? = null
+            var detectedStage = stageId
+            for (i in 0 until arr.length()) {
+                val e = arr.getJSONObject(i).optJSONObject("event") ?: continue
+                if (detectedStage == null) {
+                    val sid = e.optInt("stage_id", 0)
+                    if (sid != 0) detectedStage = sid
+                }
+                val start = e.optLong("start_at", 0L)
+                if (start > 0 && (oldest == null || start < oldest)) oldest = start
+                val match = parseEvent(e) ?: continue
+                if (match.state == "finished" && seen.add(match.id)) added.add(match)
+            }
+            val full = arr.length() >= EVENTS_PAGE_SIZE
+            val sid = detectedStage
+            if (added.isNotEmpty()) {
+                val next = if (full && oldest != null && sid != null) {
+                    HistoryCursor(sid, oldest / 1000 - 1)
+                } else if (!full) {
+                    nextStageCursor(sid)
+                } else {
+                    null
+                }
+                return HistoryPage(added.sortedByDescending { it.startAt }, next != null, next)
+            }
+            if (full && oldest != null && sid != null) {
+                stageId = sid
+                beforeSec = oldest / 1000 - 1
+                continue
+            }
+            val next = nextStageCursor(sid) ?: return HistoryPage(emptyList(), false, null)
+            stageId = next.stageId
+            beforeSec = next.beforeSec
         }
-        return result.sortedByDescending { it.startAt }
+        return HistoryPage(added.sortedByDescending { it.startAt }, false, null)
+    }
+
+    private fun fetchHistoryStages(): List<Int> {
+        val cached = historyStages
+        if (cached != null && System.currentTimeMillis() - historyStagesFetchedAt < 600_000L) return cached
+        val root = JSONObject(get(BASE + "data.json"))
+        val arr = root.optJSONArray("stages_v2") ?: JSONArray()
+        val ids = mutableListOf<Int>()
+        for (i in 0 until arr.length()) {
+            val id = arr.optJSONObject(i)?.optInt("id", 0) ?: 0
+            if (id != 0 && id !in ids) ids.add(id)
+        }
+        if (ids.isNotEmpty()) {
+            historyStages = ids
+            historyStagesFetchedAt = System.currentTimeMillis()
+        }
+        return ids
+    }
+
+    private fun nextStageCursor(stageId: Int?): HistoryCursor? {
+        if (stageId == null) return null
+        val stages = runCatching { fetchHistoryStages() }.getOrElse { return null }
+        val index = stages.indexOf(stageId)
+        if (index < 0) return null
+        val nextId = stages.getOrNull(index + 1) ?: return null
+        return HistoryCursor(nextId, null)
     }
 
     /** Old KHL photo links redirect to img.khl.ru and return 403; use the direct address. */
@@ -251,6 +470,9 @@ object KhlApi {
         )
     }
 
+    /** Already loaded roster if this process fetched it before; avoids a worker round-trip. */
+    fun cachedTeamPlayers(teamId: Int): List<PlayerStat>? = playersCache[teamId]
+
     /** Roster with season stats (goals, assists, points for players; saves, goals against for goalies). */
     fun fetchTeamPlayers(teamId: Int, useCache: Boolean = false): List<PlayerStat> {
         if (useCache) playersCache[teamId]?.let { return it }
@@ -270,16 +492,35 @@ object KhlApi {
                 val name = p.optString("name").trim()
                 if (id == 0L || name.isBlank()) continue
                 val stats = mutableMapOf<String, Double>()
+                val statTitles = mutableMapOf<String, String>()
                 val statArr = p.optJSONArray("stats")
                 if (statArr != null) {
                     for (j in 0 until statArr.length()) {
                         val s = statArr.optJSONObject(j) ?: continue
                         val key = s.optString("id")
                         val value = s.optDouble("val", 0.0)
-                        if (key.isNotBlank()) stats[key] = value
+                        if (key.isNotBlank()) {
+                            stats[key] = value
+                            s.optString("title").trim().takeIf { it.isNotBlank() }?.let { statTitles[key] = it }
+                        }
                     }
                 }
                 fun n(key: String): Int = stats[key]?.let { Math.round(it).toInt() } ?: 0
+                fun fmt(key: String, v: Double): String = when (key) {
+                    "toi_avg", "time_on_ice" -> {
+                        val total = Math.round(v * 60.0)
+                        String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
+                    }
+                    "distance_travelled" -> String.format(java.util.Locale.US, "%.1f км", v)
+                    "top_speed" -> String.format(java.util.Locale.US, "%.1f км/ч", v)
+                    else -> if (v == Math.rint(v)) Math.round(v).toString()
+                    else String.format(java.util.Locale.US, "%.1f", v)
+                }
+                val mainKeys = setOf("gp", "g", "a", "pts", "pm", "w", "l", "ga", "sv", "so")
+                val details = statTitles.mapNotNull { (key, title) ->
+                    val v = stats[key] ?: return@mapNotNull null
+                    if (key in mainKeys) null else title to fmt(key, v)
+                }
                 result[id] = PlayerStat(
                     id = id,
                     name = name,
@@ -300,7 +541,9 @@ object KhlApi {
                     role = str(p, "role"),
                     age = p.optInt("age", 0),
                     height = p.optInt("height", 0),
-                    weight = p.optInt("weight", 0)
+                    weight = p.optInt("weight", 0),
+                    birthday = p.optLong("birthday", 0L),
+                    details = details
                 )
             }
             if (arr.length() < PLAYERS_PAGE_SIZE) break
@@ -326,7 +569,7 @@ object KhlApi {
     }
 
     fun fetchStandings(stage: StageInfo): List<StandingRow> {
-        val tables = JSONArray(get(BASE + "tables_v2.json"))
+        val tables = fetchTables()
         var seasonObj: JSONObject? = null
         var firstSeason: JSONObject? = null
         for (i in 0 until tables.length()) {
@@ -378,29 +621,6 @@ object KhlApi {
             )
         }
         return result
-    }
-
-    fun fetchNews(teamId: Int): List<NewsItem> {
-        val root = JSONObject(get(BASE + "team_v2.json?id=" + teamId))
-        val team = root.optJSONObject("team") ?: return emptyList()
-        val feed = team.optJSONArray("feed_items") ?: return emptyList()
-        val result = mutableListOf<NewsItem>()
-        for (i in 0 until feed.length()) {
-            val o = feed.optJSONObject(i) ?: continue
-            val title = str(o, "title")
-            if (title.isBlank()) continue
-            result.add(
-                NewsItem(
-                    id = o.optLong("id", 0L),
-                    date = o.optLong("date", 0L),
-                    title = title,
-                    image = str(o, "image"),
-                    bodyHtml = str(o, "body"),
-                    outerUrl = str(o, "outer_url")
-                )
-            )
-        }
-        return result.sortedByDescending { it.date }
     }
 
     fun fetchMatchDetail(eventId: Long): MatchDetail {
@@ -496,7 +716,7 @@ object KhlApi {
         )
     }
 
-    private data class LiveDetails(
+    data class LiveDetails(
         val scoreA: Int?,
         val scoreB: Int?,
         val period: Int?,
@@ -506,7 +726,7 @@ object KhlApi {
         val iframeUrl: String
     )
 
-    private fun fetchLiveDetails(eventId: Long): LiveDetails? {
+    fun fetchLiveDetails(eventId: Long): LiveDetails? {
         val root = JSONObject(get(BASE + "event_v2.json?id=" + eventId))
         val e = root.optJSONObject("event") ?: return null
         val (scoreA, scoreB) = parseScore(e.optString("score"))
@@ -556,7 +776,12 @@ object KhlApi {
             stageName = str(e, "stage_name"),
             hasVideo = e.optBoolean("has_video", false),
             m3u8Url = str(e, "m3u8_url"),
-            iframeUrl = str(e, "iframe_url")
+            iframeUrl = str(e, "iframe_url"),
+            isFree = e.optBoolean("free", false),
+            yandexId = str(e, "yandex_id"),
+            yandexRights = e.optBoolean("yandex_rights", false),
+            khlId = e.optLong("khl_id", 0L),
+            outerStageId = e.optInt("outer_stage_id", 0)
         )
     }
 
@@ -597,22 +822,44 @@ object KhlApi {
         return String.format(java.util.Locale.US, "%d:%02d", total / 60, total % 60)
     }
 
+    /** Lightweight reachability probe for the online/offline badge; never retries. */
+    fun ping(timeoutMs: Int = 3500): Boolean {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(BASE + "data.json").openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            conn.responseCode in 200..599
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     private fun get(url: String): String {
         var lastError: Exception? = null
-        repeat(3) { attempt ->
+        repeat(2) { attempt ->
+            val startedAt = System.currentTimeMillis()
             try {
                 val text = getOnce(url)
                 saveToCache(url, text)
                 return text
             } catch (e: Exception) {
                 lastError = e
-                // VPN tunnels can drop a handshake/connection; retry the request.
-                if (attempt < 2) runCatching { Thread.sleep(500L * (attempt + 1)) }
+                // Retry only fast failures (VPN handshake drops); a full timeout would just double the wait.
+                if (attempt == 0 && System.currentTimeMillis() - startedAt < 3000L) {
+                    runCatching { Thread.sleep(400L) }
+                } else {
+                    // No internet: return the last saved answer if there is one.
+                    return readFromCache(url) ?: throw (lastError ?: IllegalStateException("Request failed"))
+                }
             }
         }
-        // No internet: return the last saved answer if there is one.
-        readFromCache(url)?.let { return it }
-        throw lastError ?: IllegalStateException("Request failed")
+        return readFromCache(url) ?: throw (lastError ?: IllegalStateException("Request failed"))
     }
 
     private fun cacheFile(url: String): File? {
@@ -639,17 +886,26 @@ object KhlApi {
     private fun getOnce(url: String): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 15000
-            readTimeout = 15000
+            connectTimeout = 5000
+            readTimeout = 7000
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("Accept-Encoding", "gzip")
         }
-        try {
+        return try {
             val code = conn.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            conn.disconnect()
+            val raw = conn.inputStream
+            val stream = if (conn.contentEncoding?.contains("gzip", ignoreCase = true) == true) {
+                GZIPInputStream(raw)
+            } else {
+                raw
+            }
+            // Fully consumed streams keep the socket alive for the next request; don't disconnect on success.
+            stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (e: Exception) {
+            runCatching { conn.disconnect() }
+            throw e
         }
     }
 }

@@ -4,9 +4,20 @@
         <item name="android:windowBackground">@color/app_background</item>
         <item name="android:statusBarColor">@color/app_background</item>
         <item name="android:navigationBarColor">@color/app_background</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:colorAccent">@color/accent_yellow</item>
         <item name="android:colorControlActivated">@color/accent_yellow</item>
         <item name="android:textColorPrimary">#1A1A1A</item>
         <item name="android:textColorSecondary">#7A7A7A</item>
+    </style>
+    <style name="Theme.Hokkey.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/app_background_dark</item>
+        <item name="android:statusBarColor">@color/app_background_dark</item>
+        <item name="android:navigationBarColor">@color/app_background_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/accent_yellow</item>
+        <item name="android:colorControlActivated">@color/accent_yellow</item>
+        <item name="android:textColorPrimary">#F2F3F5</item>
+        <item name="android:textColorSecondary">#A2A9B5</item>
     </style>
 </resources>

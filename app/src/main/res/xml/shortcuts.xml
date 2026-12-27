@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="nearest_match"
+        android:shortcutLongLabel="@string/shortcut_nearest"
+        android:shortcutShortLabel="@string/shortcut_nearest_short">
+        <intent
+            android:action="com.example.hokkeynapominanie.SHORTCUT_NEAREST"
+            android:targetClass="com.example.hokkeynapominanie.MainActivity"
+            android:targetPackage="com.example.hokkeynapominanie" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="table"
+        android:shortcutLongLabel="@string/shortcut_table"
+        android:shortcutShortLabel="@string/shortcut_table">
+        <intent
+            android:action="com.example.hokkeynapominanie.SHORTCUT_TABLE"
+            android:targetClass="com.example.hokkeynapominanie.MainActivity"
+            android:targetPackage="com.example.hokkeynapominanie" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="favorites"
+        android:shortcutLongLabel="@string/shortcut_favorites"
+        android:shortcutShortLabel="@string/shortcut_favorites">
+        <intent
+            android:action="com.example.hokkeynapominanie.SHORTCUT_FAVORITES"
+            android:targetClass="com.example.hokkeynapominanie.MainActivity"
+            android:targetPackage="com.example.hokkeynapominanie" />
+    </shortcut>
+</shortcuts>

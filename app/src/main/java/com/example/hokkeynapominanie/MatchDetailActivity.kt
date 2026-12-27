@@ -38,12 +38,16 @@ class MatchDetailActivity : Activity() {
     }
 
     private lateinit var content: LinearLayout
+    private lateinit var scroll: ScrollView
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var eventId = 0L
     private var trackedTeamId = 0
+    private var shownMatchId: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Palette.applyTheme(this)
+        setTheme(if (Palette.isDark) R.style.Theme_Hokkey_Dark else R.style.Theme_Hokkey)
         super.onCreate(savedInstanceState)
         eventId = intent.getLongExtra(EXTRA_EVENT_ID, 0L)
         trackedTeamId = intent.getIntExtra(EXTRA_TEAM_ID, 0)
@@ -52,7 +56,7 @@ class MatchDetailActivity : Activity() {
             val p = Ui.dp(this@MatchDetailActivity, 16)
             setPadding(p, p, p, Ui.dp(this@MatchDetailActivity, 84))
         }
-        val scroll = ScrollView(this).apply {
+        scroll = ScrollView(this).apply {
             setBackgroundColor(Palette.BACKGROUND)
             addView(content)
             isFillViewport = true
@@ -66,9 +70,14 @@ class MatchDetailActivity : Activity() {
         renderHeader(null)
         content.addView(
             Ui.label(this, getString(R.string.detail_loading), 14, color = Palette.TEXT_SECONDARY)
-                .apply { marginTop(32, this@MatchDetailActivity); gravity = Gravity.CENTER }
+                .apply { marginTop(32, this@MatchDetailActivity); gravity = Gravity.CENTER; Ui.pulse(this) }
         )
         load()
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun load() {
@@ -78,16 +87,23 @@ class MatchDetailActivity : Activity() {
         }
         executor.execute {
             val result = runCatching { KhlApi.fetchMatchDetail(eventId) }
-            val players = result.getOrNull()?.match?.let { m ->
-                val a = runCatching { KhlApi.fetchTeamPlayers(m.teamA.id, useCache = true) }
-                    .getOrDefault(emptyList())
-                val b = runCatching { KhlApi.fetchTeamPlayers(m.teamB.id, useCache = true) }
-                    .getOrDefault(emptyList())
-                mapOf(m.teamA.id to a, m.teamB.id to b)
-            } ?: emptyMap()
+            val detail = result.getOrNull()
+            // Show the match as soon as it arrives; rosters can take a few extra requests.
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
-                result.onSuccess { render(it, players) }.onFailure { renderError() }
+                if (detail != null) render(detail, emptyMap()) else renderError()
+            }
+            val m = detail?.match ?: return@execute
+            val a = runCatching { KhlApi.fetchTeamPlayers(m.teamA.id, useCache = true) }
+                .getOrDefault(emptyList())
+            val b = runCatching { KhlApi.fetchTeamPlayers(m.teamB.id, useCache = true) }
+                .getOrDefault(emptyList())
+            if (a.isEmpty() && b.isEmpty()) return@execute
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                val keepScroll = scroll.scrollY
+                render(detail, mapOf(m.teamA.id to a, m.teamB.id to b))
+                scroll.post { scroll.scrollTo(0, keepScroll) }
             }
         }
     }
@@ -130,6 +146,7 @@ class MatchDetailActivity : Activity() {
                 this,
                 getString(R.string.retry),
                 Palette.YELLOW,
+                Palette.ON_YELLOW,
                 size = 14,
                 hPad = 18,
                 vPad = 10,
@@ -148,6 +165,7 @@ class MatchDetailActivity : Activity() {
                         ).apply {
                             marginTop(32, this@MatchDetailActivity)
                             gravity = Gravity.CENTER
+                            Ui.pulse(this)
                         }
                     )
                     load()
@@ -155,6 +173,9 @@ class MatchDetailActivity : Activity() {
             }
         )
         content.addView(card.apply { marginTop(18, this@MatchDetailActivity) })
+        shownMatchId = null
+        Ui.enhanceClicks(content)
+        Ui.reveal(content)
     }
 
     private fun render(detail: MatchDetail, players: Map<Int, List<PlayerStat>> = emptyMap()) {
@@ -223,7 +244,9 @@ class MatchDetailActivity : Activity() {
         teamsRow.addView(colB)
         scoreCard.addView(teamsRow)
 
-        val result = MatchFormat.resultText(match, trackedTeamId)
+        val result = if (trackedTeamId == match.teamA.id || trackedTeamId == match.teamB.id) {
+            MatchFormat.resultText(match, trackedTeamId)
+        } else null
         if (result != null) {
             val win = result == "Победа"
             scoreCard.addView(
@@ -260,6 +283,36 @@ class MatchDetailActivity : Activity() {
             )
         }
         content.addView(scoreCard.apply { marginTop(16, this@MatchDetailActivity) })
+
+        var favorite = MatchStore.isFavorite(this, match.id)
+        lateinit var favButton: LinearLayout
+        favButton = Ui.actionButton(
+            this,
+            getString(if (favorite) R.string.favorite_added else R.string.favorite_add),
+            null,
+            if (favorite) Palette.YELLOW else Palette.SURFACE,
+            if (favorite) Palette.ON_YELLOW else Palette.TEXT
+        ) {
+            if (favorite) MatchStore.removeFavorite(this, match.id)
+            else MatchStore.addFavorite(this, match)
+            favorite = !favorite
+            val favLabel = favButton.getChildAt(favButton.childCount - 1) as TextView
+            favLabel.text = getString(if (favorite) R.string.favorite_added else R.string.favorite_add)
+            favLabel.setTextColor(if (favorite) Palette.ON_YELLOW else Palette.TEXT)
+            favButton.background = if (favorite) {
+                Ui.rounded(this, Palette.YELLOW, 12)
+            } else {
+                Ui.rounded(this, Palette.SURFACE, 12, Palette.BORDER)
+            }
+            Ui.pressEffect(favButton)
+        }
+        if (!favorite) favButton.background = Ui.rounded(this, Palette.SURFACE, 12, Palette.BORDER)
+        Ui.pressEffect(favButton)
+        content.addView(favButton.apply { marginTop(12, this@MatchDetailActivity) })
+
+        BroadcastUi.section(this, BroadcastUi.links(match, detail.outerUrl))?.let {
+            content.addView(it.apply { marginTop(12, this@MatchDetailActivity) })
+        }
 
         // Period scores
         if (detail.periodScores.isNotEmpty()) {
@@ -385,7 +438,8 @@ class MatchDetailActivity : Activity() {
         renderPlayerStats(match, players)
 
         // Video
-        val hasVideo = detail.fullVideo != null || detail.highlight != null || detail.condensed != null
+        val showFullVideo = detail.fullVideo != null && (!match.isFree || match.state == "finished")
+        val hasVideo = showFullVideo || detail.highlight != null || detail.condensed != null
         if (hasVideo) {
             content.addView(sectionTitle(getString(R.string.detail_video)))
             val videoCard = card()
@@ -397,7 +451,7 @@ class MatchDetailActivity : Activity() {
                     label,
                     R.drawable.ic_play,
                     Palette.YELLOW,
-                    Palette.TEXT
+                    Palette.ON_YELLOW
                 ) {
                     VideoActivity.start(this@MatchDetailActivity, title, link.m3u8, link.iframe)
                 }
@@ -406,12 +460,12 @@ class MatchDetailActivity : Activity() {
                 videoCard.addView(button)
             }
             val matchTitle = match.teamA.name + " — " + match.teamB.name
-            val fullLabel = if (match.state == "in_progress") {
-                getString(R.string.detail_live)
-            } else {
+            val fullLabel = if (match.state == "finished") {
                 getString(R.string.detail_full)
+            } else {
+                getString(R.string.detail_live)
             }
-            addVideoButton(fullLabel, detail.fullVideo, "$matchTitle · $fullLabel")
+            if (showFullVideo) addVideoButton(fullLabel, detail.fullVideo, "$matchTitle · $fullLabel")
             addVideoButton(getString(R.string.detail_highlight), detail.highlight, "$matchTitle · Обзор")
             addVideoButton(getString(R.string.detail_condensed), detail.condensed, "$matchTitle · Сокращённый обзор")
             content.addView(videoCard.apply { marginTop(10, this@MatchDetailActivity) })
@@ -531,6 +585,11 @@ class MatchDetailActivity : Activity() {
                 card.addView(row)
             }
             content.addView(card.apply { marginTop(10, this@MatchDetailActivity) })
+        }
+        Ui.enhanceClicks(content)
+        if (shownMatchId != match.id) {
+            shownMatchId = match.id
+            Ui.reveal(content)
         }
     }
 
@@ -666,16 +725,17 @@ class MatchDetailActivity : Activity() {
 
     private fun teamBadge(t: Team, sizeDp: Int): FrameLayout {
         val size = Ui.dp(this, sizeDp)
+        val highlighted = t.id == trackedTeamId
         val badge = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(size, size)
-            background = Ui.circle(if (t.id == trackedTeamId) Palette.YELLOW else Palette.CHIP)
+            background = Ui.circle(if (highlighted) Palette.YELLOW else Palette.CHIP)
             clipToOutline = true
         }
         val letter = TextView(this).apply {
             text = t.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
             textSize = sizeDp * 0.42f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Palette.TEXT)
+            setTextColor(if (highlighted) Palette.ON_YELLOW else Palette.TEXT)
             gravity = Gravity.CENTER
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,

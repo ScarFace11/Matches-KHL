@@ -23,6 +23,7 @@ object TeamLogos {
     fun load(context: Context, team: Team, target: ImageView, onLoaded: () -> Unit) {
         val local = localBitmap(context, team.id)
         if (local != null) {
+            target.tag = "local:${team.id}"
             target.setImageBitmap(local)
             onLoaded()
             return
@@ -30,6 +31,7 @@ object TeamLogos {
         val key = remoteUrls(team).firstOrNull() ?: return
         val cached = memory.get(key)
         if (cached != null) {
+            target.tag = key
             target.setImageBitmap(cached)
             onLoaded()
             return
@@ -77,14 +79,37 @@ object TeamLogos {
         return null
     }
 
+    private fun localResId(teamId: Int): Int = when (teamId) {
+        8 -> R.drawable.team_logo_8
+        10 -> R.drawable.team_logo_10
+        12 -> R.drawable.team_logo_12
+        16 -> R.drawable.team_logo_16
+        18 -> R.drawable.team_logo_18
+        22 -> R.drawable.team_logo_22
+        24 -> R.drawable.team_logo_24
+        26 -> R.drawable.team_logo_26
+        28 -> R.drawable.team_logo_28
+        30 -> R.drawable.team_logo_30
+        32 -> R.drawable.team_logo_32
+        36 -> R.drawable.team_logo_36
+        38 -> R.drawable.team_logo_38
+        40 -> R.drawable.team_logo_40
+        42 -> R.drawable.team_logo_42
+        44 -> R.drawable.team_logo_44
+        46 -> R.drawable.team_logo_46
+        56 -> R.drawable.team_logo_56
+        61 -> R.drawable.team_logo_61
+        105 -> R.drawable.team_logo_105
+        113 -> R.drawable.team_logo_113
+        315 -> R.drawable.team_logo_315
+        else -> 0
+    }
+
     private fun localBitmap(context: Context, teamId: Int): Bitmap? {
-        if (teamId <= 0) return null
+        val resId = localResId(teamId)
+        if (resId == 0) return null
         val key = "local:$teamId"
         memory.get(key)?.let { return it }
-        val resId = context.resources.getIdentifier(
-            "team_logo_$teamId", "drawable", context.packageName
-        )
-        if (resId == 0) return null
         val bitmap = runCatching {
             BitmapFactory.decodeResource(context.resources, resId)
         }.getOrNull() ?: return null

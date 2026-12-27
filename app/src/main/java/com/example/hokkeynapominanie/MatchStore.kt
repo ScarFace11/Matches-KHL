@@ -5,15 +5,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object MatchStore {
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
+    const val THEME_SYSTEM = "system"
+
     private const val PREFS = "khl_prefs"
     private const val KEY_TEAM = "team_json"
+    private const val KEY_TEAMS = "teams_json"
     private const val KEY_MATCHES = "matches_json"
     private const val KEY_HISTORY = "history_json"
+    private const val KEY_FAVORITES = "favorites_json"
     private const val KEY_ENABLED = "reminders_enabled"
     private const val KEY_CODES = "scheduled_codes"
     private const val KEY_STAGE = "stage_json"
     private const val KEY_STANDINGS = "standings_json"
-    private const val KEY_NEWS = "news_json"
+    private const val KEY_THEME = "theme_mode"
     private const val KEY_REMIND_DAY_MIN = "remind_day_min"
     private const val KEY_REMIND_BEFORE_MIN = "remind_before_min"
     private const val KEY_GOAL_NOTIF = "goal_notif_enabled"
@@ -37,14 +43,55 @@ object MatchStore {
         prefs(context).edit().putString(KEY_TEAM, teamToJson(team).toString()).apply()
     }
 
+    fun loadTeams(context: Context): List<Team> {
+        val json = prefs(context).getString(KEY_TEAMS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(json)
+            val result = mutableListOf<Team>()
+            for (i in 0 until arr.length()) {
+                val team = teamFromJson(arr.optJSONObject(i) ?: continue)
+                if (team.id != 0 && team.name.isNotBlank()) result.add(team)
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveTeams(context: Context, teams: List<Team>) {
+        val arr = JSONArray()
+        teams.forEach { arr.put(teamToJson(it)) }
+        prefs(context).edit().putString(KEY_TEAMS, arr.toString()).apply()
+    }
+
     fun loadMatches(context: Context): List<Match> =
         parseMatches(prefs(context).getString(KEY_MATCHES, null))
 
     fun loadHistory(context: Context): List<Match> =
-        parseMatches(prefs(context).getString(KEY_HISTORY, null))
+        parseMatches(prefs(context).getString(KEY_HISTORY, null)).sortedByDescending { it.startAt }
 
     fun saveHistory(context: Context, matches: List<Match>) {
         prefs(context).edit().putString(KEY_HISTORY, matchesToJson(matches)).apply()
+    }
+
+    fun loadFavorites(context: Context): List<Match> =
+        parseMatches(prefs(context).getString(KEY_FAVORITES, null))
+
+    fun saveFavorites(context: Context, matches: List<Match>) {
+        prefs(context).edit().putString(KEY_FAVORITES, matchesToJson(matches)).apply()
+    }
+
+    fun isFavorite(context: Context, matchId: Long): Boolean =
+        loadFavorites(context).any { it.id == matchId }
+
+    fun addFavorite(context: Context, match: Match) {
+        val list = (loadFavorites(context).filterNot { it.id == match.id } + match)
+            .sortedBy { it.startAt }
+        saveFavorites(context, list)
+    }
+
+    fun removeFavorite(context: Context, matchId: Long) {
+        saveFavorites(context, loadFavorites(context).filterNot { it.id == matchId })
     }
 
     private fun parseMatches(json: String?): List<Match> {
@@ -74,7 +121,16 @@ object MatchStore {
                         stageName = o.optString("stageName"),
                         hasVideo = o.optBoolean("hasVideo", false),
                         m3u8Url = o.optString("m3u8Url"),
-                        iframeUrl = o.optString("iframeUrl")
+                        iframeUrl = o.optString("iframeUrl"),
+                        oddsA = if (o.isNull("oddsA")) null else o.optDouble("oddsA"),
+                        oddsDraw = if (o.isNull("oddsDraw")) null else o.optDouble("oddsDraw"),
+                        oddsB = if (o.isNull("oddsB")) null else o.optDouble("oddsB"),
+                        oddsUrl = o.optString("oddsUrl"),
+                        isFree = o.optBoolean("isFree", false),
+                        yandexId = o.optString("yandexId"),
+                        yandexRights = o.optBoolean("yandexRights", false),
+                        khlId = o.optLong("khlId", 0L),
+                        outerStageId = o.optInt("outerStageId", 0)
                     )
                 )
             }
@@ -104,6 +160,15 @@ object MatchStore {
                 .put("hasVideo", m.hasVideo)
                 .put("m3u8Url", m.m3u8Url)
                 .put("iframeUrl", m.iframeUrl)
+                .put("oddsA", m.oddsA ?: JSONObject.NULL)
+                .put("oddsDraw", m.oddsDraw ?: JSONObject.NULL)
+                .put("oddsB", m.oddsB ?: JSONObject.NULL)
+                .put("oddsUrl", m.oddsUrl)
+                .put("isFree", m.isFree)
+                .put("yandexId", m.yandexId)
+                .put("yandexRights", m.yandexRights)
+                .put("khlId", m.khlId)
+                .put("outerStageId", m.outerStageId)
                 .put("teamA", teamToJson(m.teamA))
                 .put("teamB", teamToJson(m.teamB))
             arr.put(o)
@@ -192,46 +257,13 @@ object MatchStore {
         prefs(context).edit().putString(KEY_STANDINGS, arr.toString()).apply()
     }
 
-    fun loadNews(context: Context): List<NewsItem> {
-        val json = prefs(context).getString(KEY_NEWS, null) ?: return emptyList()
-        return try {
-            val arr = JSONArray(json)
-            val result = mutableListOf<NewsItem>()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val title = o.optString("title")
-                if (title.isBlank()) continue
-                result.add(
-                    NewsItem(
-                        id = o.optLong("id", 0L),
-                        date = o.optLong("date", 0L),
-                        title = title,
-                        image = o.optString("image"),
-                        bodyHtml = o.optString("bodyHtml"),
-                        outerUrl = o.optString("outerUrl")
-                    )
-                )
-            }
-            result
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
+    fun themeMode(context: Context): String =
+        prefs(context).getString(KEY_THEME, THEME_LIGHT)
+            ?.takeIf { it == THEME_LIGHT || it == THEME_DARK || it == THEME_SYSTEM }
+            ?: THEME_LIGHT
 
-    fun saveNews(context: Context, news: List<NewsItem>) {
-        val arr = JSONArray()
-        news.forEach { n ->
-            arr.put(
-                JSONObject()
-                    .put("id", n.id)
-                    .put("date", n.date)
-                    .put("title", n.title)
-                    .put("image", n.image)
-                    .put("bodyHtml", n.bodyHtml)
-                    .put("outerUrl", n.outerUrl)
-            )
-        }
-        prefs(context).edit().putString(KEY_NEWS, arr.toString()).apply()
+    fun setThemeMode(context: Context, mode: String) {
+        prefs(context).edit().putString(KEY_THEME, mode).apply()
     }
 
     fun widgetIndex(context: Context): Int =

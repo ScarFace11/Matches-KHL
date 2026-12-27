@@ -37,9 +37,12 @@ object UpdateChecker {
         val version = p.getString(KEY_VERSION, null)?.takeIf { it.isNotBlank() } ?: return null
         if (version == p.getString(KEY_DISMISSED, null)) return null
         if (!isNewer(version, currentVersion(context))) return null
-        val url = p.getString(KEY_URL, null)?.takeIf { it.isNotBlank() } ?: return null
+        val url = p.getString(KEY_URL, null)?.takeIf { isApkUrl(it) } ?: return null
         return UpdateInfo(version, url)
     }
+
+    private fun isApkUrl(url: String): Boolean =
+        url.isNotBlank() && url.substringBefore('?').endsWith(".apk", ignoreCase = true)
 
     fun dismiss(context: Context, version: String) {
         prefs(context).edit().putString(KEY_DISMISSED, version).apply()
@@ -74,11 +77,11 @@ object UpdateChecker {
                     }
                 }
             }
-            val url = apkUrl.ifBlank { o.optString("html_url") }
-            if (version.isBlank() || url.isBlank()) return
+            // Only APK assets can be installed in-app; never fall back to the GitHub web page.
+            if (version.isBlank() || !isApkUrl(apkUrl)) return
             prefs(app).edit()
                 .putString(KEY_VERSION, version)
-                .putString(KEY_URL, url)
+                .putString(KEY_URL, apkUrl)
                 .apply()
         } catch (_: Exception) {
             // Offline or API unavailable: keep the previous cached state.
